@@ -1,0 +1,372 @@
+# The in-product guide — platform scope (/admin/*)
+#
+# Read by src/services/guide-service.js. Every file in this directory is
+# loaded; the shape is the same whether it is YAML or JSON. The reference for
+# the format is docs/guide-configuration.md, which is also rendered in the
+# product under Operations.
+#
+# These pages belong to whoever runs this installation, not to the customers
+# on it. The guide here is written for that reader: it explains what a setting
+# does to the whole deployment, because that is the thing that is easy to get
+# wrong from a screen that looks like any other settings page.
+#
+# Selectors point at controls that exist on the rendered page. A step whose
+# selector matches nothing is skipped silently — the tour never stops on an
+# element it cannot find, so a selector that drifts costs a step rather than
+# the feature.
+
+pages:
+
+  # --- the platform index ---------------------------------------------------
+  #
+  # Reached by typing the URL until this page existed, which is how two of the
+  # pages below shipped broken. The one thing worth saying here is the scope
+  # distinction: everything on this page is deployment-wide.
+  - match: /admin
+    title: Platform administration
+    summary: >-
+      Every setting on this page applies to the whole installation, not to one
+      customer. An organization's own settings live at its handle.
+    tour:
+      - selector: .aeg-scope-head
+        title: You are in platform scope
+        body: >-
+          These settings belong to whoever runs this deployment. A subscriber
+          who administers their own organization does not reach them — that is
+          what PLATFORM_OPERATOR_EMAILS decides.
+      - selector: .aeg-cards
+        title: One card per deployment-wide setting
+        body: >-
+          Sign-in methods, message delivery, registration codes, the wallet
+          register, domains, break-glass redemption and account recovery. The
+          number on each card is its current state, so a card reading zero is
+          usually the one to open.
+      - selector: .aeg-callout--info
+        title: Organization settings are elsewhere
+        body: >-
+          Adapters, wallets, domains, root wallets, people and branding are
+          per-organization and live under /orgs/<handle>/settings. Nothing on
+          this page is a substitute for them.
+    next:
+      # A test key on a deployment called prod is the dangerous direction, and
+      # it is announced rather than inferred. There is nowhere useful to send
+      # somebody — the fix is the key, not a screen — so this one is a notice.
+      - when:
+          truthy: billing.isTestMode
+        title: This deployment is taking test payments
+        body: >-
+          The Stripe key is a test key, so checkout will never charge anybody.
+          That is correct for a demonstration environment and wrong for a live
+          one — test or live is decided by the key, never by the environment's
+          name.
+      - when: always
+        title: Start with sign-in methods
+        body: >-
+          Which methods exist decides who can get in at all, and it is the one
+          setting with a hard rule behind it: there must be at least one
+          enabled first factor, and wallet approval can never be the only one.
+        label: Open sign-in methods
+        href: /admin/sign-in-methods
+
+  # --- sign-in methods ------------------------------------------------------
+  #
+  # The two flags per method are the part people misread: `satisfiesSecond`
+  # does not mean "may be a second factor", it means "finishing this is enough
+  # on its own". Worth a step of its own.
+  - match: /admin/sign-in-methods
+    title: Sign-in methods
+    summary: >-
+      Which ways in exist on this deployment, and which of them can finish a
+      sign-in by themselves.
+    tour:
+      - selector: .data-table
+        title: Two flags, not one switch
+        body: >-
+          "May start a sign-in" and "Completes a sign-in on its own" are
+          different questions. A passkey with user verification is possession
+          and inherence together, so it completes one alone; a password never
+          does, however it is configured.
+      - selector: .blade-guidance
+        title: The configuration refuses to lock everybody out
+        body: >-
+          Saving with no enabled first factor is rejected, and so is making
+          wallet approval the only one. Those two refusals are the reason this
+          page is safe to experiment on.
+      - selector: .checkbox-row
+        title: New accounts is a separate decision
+        body: >-
+          Passwordless enrolment changes who can obtain an account, not just
+          how an existing one signs in. It is off by default and is never
+          turned on by an upgrade.
+    next:
+      - when: always
+        title: Check that codes can actually be delivered
+        body: >-
+          A method that sends a code is only as good as the transport behind
+          it. On dev, qa and prod delivery starts fail-closed, so an enabled
+          method with no configured transport is a sign-in nobody can finish.
+        label: Open notification delivery
+        href: /admin/notifications
+
+  # --- notification delivery ------------------------------------------------
+  - match: /admin/notifications
+    title: Notification delivery
+    summary: >-
+      Every sign-in code, reset link and recovery code leaves through here.
+      Nothing is ever returned in a response.
+    tour:
+      - selector: .field-group
+        title: One transport, chosen per deployment
+        body: >-
+          Microsoft 365 goes through Graph app-only, because the sender is an
+          unlicensed shared mailbox and Exchange refuses SMTP AUTH for one
+          whatever the password is. A transport set in the environment
+          overrides what is stored here and turns email on.
+      - selector: .data-table
+        title: The channel matrix decides what may go where
+        body: >-
+          Per message type, per channel. A sign-in code over SMS and a password
+          reset over email only is a reasonable position; so is the reverse.
+          The matrix is where that is said.
+      - selector: .table-note
+        title: The delivery log is evidence, not the message
+        body: >-
+          It records that something was sent, to which address, over which
+          channel. The code itself is not in it, which is the point.
+    next:
+      - when:
+          falsy: notificationSettings.email.enabled
+        title: Email is off, so this deployment is fail-closed
+        body: >-
+          Until a transport is configured, nothing can be delivered on dev, qa
+          or prod — a sign-in that needs a code cannot be completed. On
+          localhost the filesystem transport writes to artifacts/mail/ instead.
+        label: Configure a transport
+        target: "#emailPreset"
+      - when:
+          empty: deliveryLog
+        title: Send one test before trusting it
+        body: >-
+          Nothing has been delivered yet. A test message proves the credential,
+          the sender address and the policy fencing it all agree, which is
+          three separate things that each fail silently.
+        label: Send a test
+        target: "#send-test"
+      - when: always
+        title: Delivery is configured
+        body: >-
+          The log below is the record of what left. If a holder says a code
+          never arrived, this is the first place that answers it either way.
+
+  # --- registration codes ---------------------------------------------------
+  - match: /admin/registration-codes
+    title: Registration codes
+    summary: >-
+      A code that grants a paid plan without payment. It is worth what the plan
+      is worth, so it is handled like a credential.
+    tour:
+      - selector: .field-group
+        title: Scope it to named environments
+        body: >-
+          A dev code is refused on prod, so leaking the test codes cannot cost
+          revenue. "All" is rejected outright — there is no such thing as a
+          code that is valid everywhere.
+      - selector: .code-reveal
+        title: Shown once, then only a hash
+        body: >-
+          The code is displayed at issue and never again. If it is lost, revoke
+          it and issue another; there is nothing stored here that could tell you
+          what it was.
+      - selector: .data-table
+        title: Revocation keeps the history
+        body: >-
+          A revoked code stops working and stays on the list, with every issue,
+          redemption, rejection and revocation on the evidence chain.
+    next:
+      - when:
+          empty: codes
+        title: No codes issued yet
+        body: >-
+          Issue one for a tester or a comped pilot. A redeemed code sets the
+          subscription to comped, which entitles exactly as much as paying does.
+        label: Issue a code
+        target: "#planId"
+      - when: always
+        title: Rejection is deliberately uniform
+        body: >-
+          Unknown, expired, spent, revoked and wrong-environment all answer
+          "not valid", so the signup form cannot be used to find out which
+          codes exist. A code that should work and does not is worth checking
+          against its environment first.
+
+  # --- the wallet register --------------------------------------------------
+  - match: /admin/wallets
+    title: Registered wallets
+    summary: >-
+      Every wallet registered against this deployment. Withdrawing one stops it
+      working; deleting one is only possible if it never held anything.
+    tour:
+      - selector: .data-table
+        title: Withdraw, or delete
+        body: >-
+          Withdrawing sets the wallet to revoked and is enforced wherever a
+          credential binds, so it genuinely stops working rather than merely
+          looking disabled. The record and its evidence stay.
+      - selector: .aeg-callout--danger
+        title: Deletion is only offered with no history
+        body: >-
+          A wallet that has ever bound a credential cannot be deleted away, and
+          the count is re-checked here at delete time rather than trusted from
+          the form. For a deletion, the audit entry is the only remaining
+          record the wallet existed.
+    next:
+      - when:
+          empty: wallets
+        title: No wallet has registered yet
+        body: >-
+          A wallet appears here once a holder accepts a credential invitation.
+          Issuance is an organization's job, not the operator's, so the way to
+          put something here starts in an organization.
+        label: Open an organization
+        href: /organizations
+      - when:
+          atLeast: { path: revokedCount, value: 1 }
+        title: Some wallets are withdrawn from service
+        body: >-
+          A withdrawn wallet is exactly the case where the trail matters, so
+          nothing about it has been removed. Restore it from its row if the
+          device was recovered rather than lost.
+      - when: always
+        title: One wallet can hold several organizations' credentials
+        body: >-
+          Which is why deletion is a platform action and not an organization
+          one. An organization sees only the wallets holding its own
+          credentials, at /orgs/<handle>/settings/wallets.
+
+  # --- the domain overview --------------------------------------------------
+  - match: /admin/domains
+    title: Organization domains
+    summary: >-
+      Which organizations have proven the domain they claim, across the whole
+      deployment.
+    tour:
+      - selector: .data-table
+        title: Unverified first
+        body: >-
+          Deliberately, because those are the ones a holder cannot check for
+          themselves. A name is a label; the domain is the part that was proven.
+      - selector: .aeg-callout--info
+        title: Read-only here
+        body: >-
+          Claiming and proving a domain happens inside the organization that
+          owns it, with a TXT record at _aegis-challenge.<domain>. This page
+          says who has and who has not.
+    next:
+      - when:
+          empty: identities
+        title: No organization has claimed a domain yet
+        body: >-
+          Every organization still has a public page at /orgs/<handle> that says
+          plainly the domain is unproven. Unverified is not anonymous.
+        label: Open an organization
+        href: /organizations
+      - when: always
+        title: Verification is per organization
+        body: >-
+          A domain already proven elsewhere is refused, but two organizations
+          may both have a pending claim on one — only publishing the record
+          decides it.
+
+  # --- break-glass ----------------------------------------------------------
+  #
+  # Used once, under pressure, by somebody who has never used it before. The
+  # tour is the only documentation they will read at that moment.
+  - match: /admin/break-glass
+    title: Break-glass redemption
+    summary: >-
+      The one way back for an organization that has lost every root wallet.
+      It needs the customer's code and an administrator here, together.
+    tour:
+      - selector: .field-group
+        title: You cannot do this alone
+        body: >-
+          Redeeming needs the code the customer generated and kept, a
+          permission their root wallet gave in advance, and an administrator
+          here. No administrator on this deployment can reach a customer's
+          organization on their own — by construction, not by policy.
+      - selector: .callout--warning
+        title: The ticket reference is mandatory
+        body: >-
+          Not paperwork: the redemption record names who authorised it, why,
+          and the wallet whose authority it acted on. An attempt with an
+          unauthorised code is refused and recorded just the same.
+    next:
+      - when: always
+        title: If there are still root wallets, this is the wrong page
+        body: >-
+          An administrator who lost their authenticator while the
+          organization's root wallets survive is recovered by those wallets,
+          with no platform administrator in it at all.
+        label: Read about wallet recovery
+        href: /developer/docs/wallet-and-passkeys/wallet-identity-and-recovery
+
+  # --- account recovery -----------------------------------------------------
+  - match: /admin/account-recovery
+    title: Account recovery
+    summary: >-
+      Passwordless accounts that have run out of recovery codes, and the
+      one-time grant that gets them back.
+    tour:
+      - selector: .data-table
+        title: Remaining codes, per account
+        body: >-
+          Running out is a hard stop by design. An account with codes left does
+          not need you — it recovers itself at /auth/recover with a code plus a
+          message to its registered address.
+      - selector: .callout--warning
+        title: You never see a credential or a code
+        body: >-
+          You verify the person out of band and authorise an hour-long
+          re-enrolment grant. The link goes to the account's own address; the
+          holder registers a new passkey and receives fresh codes. An
+          administrator who could see them would make every passwordless
+          account only as strong as its administrator.
+    next:
+      - when: always
+        title: Who authorised it, and why, is recorded
+        body: >-
+          Both go onto the evidence chain with the grant. That record is what
+          makes this safe to have at all.
+
+  # --- authentication adapters, platform surface ----------------------------
+  - match: /admin/auth-adapters
+    title: Authentication adapters
+    summary: >-
+      SAML, Kerberos and certificate adapters. The adapters themselves belong
+      to organizations; designating a deployment-wide sign-in default does not.
+    tour:
+      - selector: .data-table
+        title: Every adapter on the deployment
+        body: >-
+          Listed here so an operator can see what exists. Configuring one
+          belongs to the organization that owns it.
+      - selector: .callout--info
+        title: An adapter is an integration, not the product
+        body: >-
+          Aegis stays the policy decision point. An adapter fronts a sign-in;
+          it does not decide what the sign-in is allowed to do.
+    next:
+      - when:
+          falsy: enabled
+        title: The adapter framework is off in this environment
+        body: >-
+          Nothing here will take effect until it is enabled. That is a
+          deliberate per-environment switch rather than a misconfiguration.
+      - when:
+          empty: instances
+        title: No adapter configured yet
+        body: >-
+          Adapters are configured inside an organization, under its own
+          settings. Pick the organization first and the catalogue is there.
+        label: Open an organization
+        href: /organizations

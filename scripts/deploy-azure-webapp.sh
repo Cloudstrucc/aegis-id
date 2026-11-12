@@ -106,6 +106,10 @@ TENANT_KEYS=(
   # Both default into wwwroot, which is replaced on every deploy — the signing
   # key and the anchor heads have to be on the /home mount to survive one.
   AUDIT_SIGNING_LOCAL_KEY_PATH AUDIT_ANCHOR_DIR
+  # The operator's own in-product guide text. Defaults into wwwroot's shipped
+  # copy, so an operator who edits the guide needs a directory on /home or the
+  # next deploy takes their wording with it.
+  GUIDE_CONFIG_DIR
   IOS_APP_BUNDLE_IDS DIGITAL_SIGNATURE_APP_URL WALLET_URL_SCHEME
   APPROVER_RECOVERY_STORE_PATH
   OIDC_CODE_STORE_PATH OIDC_WALLET_SIGNIN_STORE_PATH WALLET_CHALLENGE_STORE_PATH WALLET_PASSKEY_STORE_PATH AUDIT_STORE_PATH

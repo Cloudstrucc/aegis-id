@@ -1,0 +1,288 @@
+# The in-product guide — organization scope
+#
+# /orgs/<handle>/settings/* and the organization identity pages. Format
+# reference: docs/guide-configuration.md.
+#
+# The reader here administers one organization. They are often a customer
+# rather than the operator of the deployment, so nothing in this file assumes
+# access to /admin, and nothing points there.
+#
+# Route patterns: `*` matches one path segment, `**` matches the rest. The most
+# specific pattern wins, so /orgs/*/settings/wallets is chosen over
+# /orgs/*/settings even though both match.
+
+pages:
+
+  # --- the organization settings index --------------------------------------
+  - match: /orgs/*/settings
+    title: Organization settings
+    summary: >-
+      Everything that belongs to this one organization: its adapters, the
+      wallets holding its credentials, its domain, its root wallets, its people
+      and its branding.
+    tour:
+      - selector: .aeg-scope-head
+        title: Addressed by handle, not by subscription
+        body: >-
+          The handle is globally unique and never reused, so this organization
+          has one address whichever subscription pays for it — and an
+          administrator who was invited here reaches the same page you do.
+      - selector: .aeg-cards
+        title: The number on a card is its current state
+        body: >-
+          A card showing zero confirmed root wallets or an unverified domain is
+          not a blank field waiting to be filled in; it is the setting most
+          worth opening.
+      - selector: .aeg-crumb
+        title: A handle you do not belong to answers 404
+        body: >-
+          Not 403. Answering differently would let the URL be used to find out
+          which organizations exist.
+    next:
+      - when: always
+        title: Root wallets are the setting that blocks issuance
+        body: >-
+          An organization with no confirmed root wallet cannot issue
+          credentials where the policy is enforced. One is the bar to operate;
+          three is the bar to be safe, because a single root wallet means one
+          lost device strands the organization.
+        label: Open root wallets
+        target: '[href$="/root-wallets"]'
+
+  # --- the organization's own wallet register -------------------------------
+  #
+  # Same view as the platform register, with deletion withheld: one wallet can
+  # hold credentials from several organizations, so removing it is not this
+  # organization's decision to make.
+  - match: /orgs/*/settings/wallets
+    title: Wallets holding your credentials
+    summary: >-
+      Every wallet that holds a credential issued by this organization.
+      Withdraw one from service, or restore it.
+    tour:
+      - selector: .data-table
+        title: Withdrawing stops it working
+        body: >-
+          It is enforced wherever a credential binds, not just shown as
+          disabled here. The record and its evidence stay, because a lost or
+          compromised wallet is exactly the case where the trail matters.
+      - selector: .aeg-callout--info
+        title: Deletion is not offered in this scope
+        body: >-
+          One wallet can hold credentials from several organizations, so
+          erasing it is a deployment-wide decision. Withdrawing it from your
+          own service is not.
+    next:
+      - when:
+          empty: wallets
+        title: No wallet holds one of your credentials yet
+        body: >-
+          A wallet appears here once a holder accepts a credential invitation
+          from this organization. Issue one from the organization's dashboard
+          and the holder's wallet registers itself on acceptance.
+        label: Open the dashboard
+        href: /account
+      - when:
+          atLeast: { path: revokedCount, value: 1 }
+        title: Some are withdrawn from service
+        body: >-
+          Restore one from its row if the device turned up. If it did not,
+          leaving it withdrawn is the right answer — the credential stays
+          revoked and the evidence stays readable.
+      - when: always
+        title: Every row here is a device, not an account
+        body: >-
+          A holder may appear more than once if they accepted on two devices,
+          and each one is withdrawn separately. Withdraw the one that was lost
+          rather than the person.
+
+  # --- adapters, organization surface --------------------------------------
+  - match: /orgs/*/settings/adapters
+    title: Authentication adapters
+    summary: >-
+      SAML, Kerberos and certificate adapters that front sign-in for this
+      organization.
+    tour:
+      - selector: .data-table
+        title: Draft until you activate it
+        body: >-
+          A new adapter is configured without being in the path of anybody's
+          sign-in. Test it, then activate it.
+      - selector: '#add-an-adapter'
+        title: Pick the protocol from the catalogue
+        body: >-
+          Each entry is a protocol, not a vendor. Entra, Okta and Keycloak are
+          all OIDC; which one you are talking to is a matter of endpoints.
+      - selector: .callout--info
+        title: An adapter is an integration, not the identity
+        body: >-
+          Aegis stays the policy decision point. The adapter proves who
+          somebody is to an upstream directory; what they may then do is
+          decided here.
+    next:
+      - when:
+          falsy: enabled
+        title: The framework is off in this environment
+        body: >-
+          Adapters can be configured but will not take effect. That is a
+          per-environment switch, not something wrong with this organization.
+      - when:
+          empty: instances
+        title: No adapter configured yet
+        body: >-
+          Start from the catalogue below — pick the protocol your directory
+          speaks and fill in its endpoints.
+        label: Add an adapter
+        target: '#add-an-adapter'
+      - when: always
+        title: Test before activating
+        body: >-
+          A test exercises the adapter without putting it in front of a real
+          sign-in, which is the difference between finding a wrong endpoint now
+          and finding it when somebody cannot get in.
+
+  # --- the organization's domain -------------------------------------------
+  - match: /organizations/*/*/domain
+    title: Organization domain
+    summary: >-
+      A name is a label; a proven domain is an identity. This is where the
+      second one is established.
+    tour:
+      - selector: .identity-facts
+        title: Your handle is already unique
+        body: >-
+          Assigned when the organization was created, globally unique and never
+          reused. Two subscribers can both be called the same thing — and
+          always will be able to, because real companies share names.
+      - selector: .identity-step
+        title: A TXT record, not a file upload
+        body: >-
+          Publish the value at _aegis-challenge.<domain>. Publishing in the zone
+          requires control of the zone; a file only proves control of one web
+          server.
+      - selector: .identity-state
+        title: Claiming is not owning
+        body: >-
+          Two organizations may both have a pending claim on the same domain —
+          only publishing the record decides it. A domain already proven
+          elsewhere is refused outright.
+    next:
+      - when:
+          truthy: identity.isVerified
+        title: This domain is proven
+        body: >-
+          Your public page at /orgs/<handle> now says so, which is what a
+          holder checks when they want to know who issued their credential.
+      - when:
+          truthy: identity.isPending
+        title: Publish the record, then check
+        body: >-
+          The claim is waiting on DNS. Propagation is usually minutes and
+          occasionally hours; checking early costs nothing. Abandoning the
+          claim and starting again issues a fresh token, so an old value
+          somebody saw cannot be used to finish it.
+        label: Check the record
+        target: '#check-domain-dns'
+      - when: always
+        title: Claim the domain your organization is known by
+        body: >-
+          Until then, the public page says plainly that the domain is unproven.
+          Unverified is not anonymous — it is just unproven.
+        label: Enter your domain
+        target: '#domain'
+
+  # --- root wallets --------------------------------------------------------
+  - match: /organizations/*/*/root-wallets
+    title: Root wallets
+    summary: >-
+      The wallets that can recover administrative control of this
+      organization — and the reason recovery does not have to run through an
+      email address.
+    tour:
+      - selector: .meter
+        title: One to operate, three to be safe
+        body: >-
+          With the policy enforced, an organization with none cannot issue
+          credentials. One is allowed and raises a danger banner, because a
+          single root wallet means one lost device strands you. Ten is the
+          ceiling: past a point another root wallet is another device that can
+          recover the organization.
+      - selector: .rootwallet-qr
+        title: Nominating is not confirming
+        body: >-
+          A Wallet ID is an identifier, not a secret, so a nomination stays
+          pending until the wallet presents the token from this QR. The token
+          is single-use, expires in 72 hours, and is discarded once spent.
+      - selector: .data-table
+        title: Withdrawing is allowed at any count
+        body: >-
+          Deliberately, even below the minimum: a stolen device has to be
+          removable at once, and a rule that protected the count would stop you
+          doing the one urgent thing.
+      - selector: .code-reveal
+        title: Break-glass is generated by you and kept by you
+        body: >-
+          Only a hash is stored here, so nobody on this deployment holds your
+          code. It is inert until a root wallet authorises it — which happens
+          now, while wallets still exist, because at the moment of use there is
+          no wallet left to ask.
+    next:
+      - when:
+          lessThan: { path: confirmedCount, value: 1 }
+        title: No root wallet is confirmed
+        body: >-
+          Where the policy is enforced this blocks credential issuance.
+          Nominate one and confirm it from the wallet by scanning the QR — the
+          nomination alone does not count.
+        label: Nominate a root wallet
+        target: '#walletId'
+      - when:
+          lessThan: { path: confirmedCount, value: 3 }
+        title: Below the safe threshold
+        body: >-
+          You can operate, but one lost device would strand this organization.
+          Three confirmed wallets is also where two of them can approve an
+          administrator's recovery with no platform administrator involved at
+          all.
+        label: Nominate another
+        target: '#walletId'
+      - when:
+          falsy: liveBreakGlass
+        title: Generate a break-glass code
+        body: >-
+          The one way back if every root wallet is lost. You generate it, you
+          keep it, and a root wallet authorises it now so that it works later.
+        label: Generate a code
+        target: '#generate-break-glass'
+      - when: always
+        title: This organization can recover itself
+        body: >-
+          Enough confirmed root wallets, and a break-glass code behind them.
+          Withdraw any wallet that leaves the organization — the list is only
+          as good as it is current.
+
+  # --- the public organization page ----------------------------------------
+  - match: /orgs/*
+    title: Public organization page
+    summary: >-
+      What anybody sees about this organization, including whether its domain
+      is proven.
+    tour:
+      - selector: .identity-state
+        title: It says plainly whether the domain is proven
+        body: >-
+          A holder deciding whether to trust a credential needs to know which
+          of the two it is, so the page says so rather than implying it by
+          omission.
+      - selector: .identity-facts
+        title: Path-based, not a subdomain
+        body: >-
+          App Service serves only its own hostname, so <handle>.<app> would
+          never resolve while <app>/orgs/<handle> does — and it is a valid
+          did:web path form for when per-organization keys exist.
+    next:
+      - when: always
+        title: This page is public
+        body: >-
+          No sign-in, nothing privileged on it. That is deliberate: an
+          unverified organization should still be checkable.

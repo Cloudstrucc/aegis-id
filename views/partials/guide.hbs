@@ -1,0 +1,125 @@
+{{!--
+  The in-product guide.
+
+  Two things, on every authenticated page that has something to say: a walk
+  through what is on the screen, and one suggested next step chosen from the
+  state of the page. Both come from `config/guide/*.yml|json` by way of
+  `src/services/guide-service.js`; nothing on this page is written here.
+
+  Rendered only when the service returned something. A launcher that opens onto
+  an empty panel is worse than no launcher, because somebody presses it twice
+  before believing it.
+
+  The steps are a real ordered list in the markup rather than JSON handed to a
+  script. That way the guide reads correctly with no JavaScript at all — it
+  becomes a short written explanation of the screen — and the walkthrough is
+  the enhancement on top, which reads the same list out of the DOM.
+--}}
+{{#if guide}}
+<aside class="guide" data-guide aria-label="Guide">
+
+  <button class="guide-launcher" type="button"
+          data-guide-open
+          aria-expanded="false" aria-controls="guide-panel">
+    {{{agIcon "lifebuoy" 18}}}
+    <span class="guide-launcher__label">Guide</span>
+    {{#if guide.next}}
+      {{!-- A quiet mark that there is a suggestion inside, not a count of
+            unread anything. --}}
+      <span class="guide-launcher__mark" aria-hidden="true"></span>
+    {{/if}}
+  </button>
+
+  <div class="guide-panel" id="guide-panel" data-guide-panel
+       role="dialog" aria-labelledby="guide-panel-title" hidden>
+
+    <header class="guide-panel__head">
+      <div>
+        <p class="guide-panel__eyebrow">Guide</p>
+        <h2 class="guide-panel__title" id="guide-panel-title">{{guide.title}}</h2>
+      </div>
+      <button class="guide-panel__close" type="button" data-guide-close
+              aria-label="Close the guide">
+        {{{agIcon "chevron" 16}}}
+      </button>
+    </header>
+
+    {{#if guide.summary}}
+      <p class="guide-panel__summary">{{guide.summary}}</p>
+    {{/if}}
+
+    {{#if guide.next}}
+      <section class="guide-next" aria-labelledby="guide-next-title">
+        <p class="guide-next__eyebrow">Suggested next step</p>
+        <h3 class="guide-next__title" id="guide-next-title">{{guide.next.title}}</h3>
+        {{#if guide.next.body}}
+          <p class="guide-next__body">{{guide.next.body}}</p>
+        {{/if}}
+        {{!--
+          A suggestion that names an action carries the control that performs
+          it — the same rule as every empty state in the product. `href`
+          navigates; `target` is already on this screen, so it scrolls to the
+          real control and leaves the reader in front of it rather than taking
+          them somewhere else.
+        --}}
+        {{#if guide.next.label}}
+          {{#if guide.next.href}}
+            <a class="button button--primary button--blue guide-next__action" href="{{guide.next.href}}">{{guide.next.label}}</a>
+          {{else}}
+            {{#if guide.next.target}}
+              <button class="button button--primary button--blue guide-next__action" type="button"
+                      data-guide-goto="{{guide.next.target}}">{{guide.next.label}}</button>
+            {{/if}}
+          {{/if}}
+        {{/if}}
+      </section>
+    {{/if}}
+
+    {{#if guide.hasSteps}}
+      <section class="guide-tour" aria-labelledby="guide-tour-title">
+        <div class="guide-tour__head">
+          <h3 class="guide-tour__title" id="guide-tour-title">What is on this screen</h3>
+          <button class="guide-tour__start" type="button" data-guide-tour>
+            Show me around
+          </button>
+        </div>
+        <ol class="guide-tour__list" data-guide-steps>
+          {{#each guide.steps}}
+            <li class="guide-step" data-guide-step data-guide-selector="{{this.selector}}">
+              <h4 class="guide-step__title">{{this.title}}</h4>
+              {{#if this.body}}<p class="guide-step__body">{{this.body}}</p>{{/if}}
+            </li>
+          {{/each}}
+        </ol>
+      </section>
+    {{/if}}
+
+    {{#if isGlobalAdmin}}
+      {{!--
+        Where to change this wording, for the one reader who can. A holder has
+        no business knowing the filename, and would have nothing to do with it.
+      --}}
+      <footer class="guide-panel__foot">
+        <span>Configured in <code>config/guide/{{guide.source}}</code> · <code>{{guide.page}}</code></span>
+        <a href="/developer/docs/architecture-and-design/guide-configuration">How to edit this</a>
+      </footer>
+    {{/if}}
+  </div>
+
+  {{!--
+    The walkthrough bubble. One element, moved and refilled per step: a bubble
+    per step would be a dozen hidden dialogs on every page.
+  --}}
+  <div class="guide-spot" data-guide-spot role="dialog"
+       aria-labelledby="guide-spot-title" hidden>
+    <p class="guide-spot__count" data-guide-spot-count></p>
+    <h4 class="guide-spot__title" id="guide-spot-title" data-guide-spot-title></h4>
+    <p class="guide-spot__body" data-guide-spot-body></p>
+    <div class="guide-spot__actions">
+      <button class="guide-spot__skip" type="button" data-guide-spot-end>Close</button>
+      <button class="guide-spot__back" type="button" data-guide-spot-back>Back</button>
+      <button class="guide-spot__next" type="button" data-guide-spot-next>Next</button>
+    </div>
+  </div>
+</aside>
+{{/if}}

@@ -213,6 +213,17 @@ const config = {
     root: rootDir,
     public: path.join(rootDir, 'public'),
     views: path.join(rootDir, 'views'),
+    // The in-product guide's page configuration, as shipped with the release.
+    guide: path.join(rootDir, 'config', 'guide'),
+    // An operator's own guide files, read after the shipped ones and winning
+    // over them. It is a separate directory rather than an edit in place
+    // because `wwwroot` is replaced on every deploy: an operator who rewrote
+    // the shipped files would lose their wording at the next release. Point
+    // this at `/home/data/aegis-id/<env>/guide` on a hosted environment and it
+    // survives. Empty means shipped text only.
+    guideOverlay: (process.env.GUIDE_CONFIG_DIR || '').trim()
+      ? path.resolve(rootDir, process.env.GUIDE_CONFIG_DIR.trim())
+      : '',
     subscriptions: resolveFromRoot(process.env.SUBSCRIPTION_STORE_PATH, 'data/subscriptions.json'),
     users: resolveFromRoot(process.env.USER_STORE_PATH, 'data/users.json'),
     subscriberWorkspaces: resolveFromRoot(process.env.SUBSCRIBER_WORKSPACE_STORE_PATH, 'data/subscriber-workspaces.json'),

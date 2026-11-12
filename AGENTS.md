@@ -549,6 +549,47 @@ Core capabilities:
 - Credential/wallet: Aegis wallet challenges, Verified ID integration, Aries lab
 - Docs: Markdown rendered in-app
 
+## The in-product guide
+
+Every authenticated page carries a **Guide** button, bottom right: a walk
+through what is on the screen, and one suggested next step chosen from the
+state of the page. Both are **configuration, not code** —
+`config/guide/*.yml` and `*.json`, read by
+`src/services/guide-service.js`. There is no per-page component and there must
+not be one; an operator changes the wording without a release.
+
+`attachGuide` wraps `res.render` rather than setting a local, for the same
+reason `attachAppShell` does: middleware runs before the route, so
+`connectedCount`, `identity.isVerified` and the rest only exist at render
+time. A condition reads the merged render context, which is why "what should I
+do next" can read the page at all.
+
+Conditions are declarative and the operator list is fixed. **No expression
+language, ever** — these files are operator-supplied, and a configuration
+format that can run code can be made to run somebody else's. A misspelled
+operator is false, so the failure mode is a suggestion that does not appear.
+
+Three rules worth keeping:
+
+- **A tour step whose selector matches nothing is skipped silently**, and the
+  "Show me around" button hides itself when nothing is left. Selectors drift,
+  and a tour that stops dead on a renamed class is worse than one step fewer.
+- **A suggestion that names an action carries the control** — `href` or
+  `target`, never both, never neither. Same rule as every empty state here.
+  `tests/guide.test.js` checks it, checks every `href` against the routes, and
+  fails on a target written in a shape it cannot verify.
+- **Text fields take a locale map or a plain string**, falling back to `en-CA`
+  rather than blank, so a file can be translated a page at a time. The web
+  interface itself is English today; only notifications are bilingual.
+
+`GUIDE_CONFIG_DIR` is the operator's own directory, read after the shipped one
+and winning over it. It must be on `/home` for the usual reason. Operator
+documentation: `docs/content/architecture-and-design/guide-configuration.md`.
+
+The guide stays off `/developer/docs`, `/developer/api` and `/auth`. The
+documentation is already an explanation, and an anonymous page has no reader
+to guide.
+
 ## UX rules
 
 - Authenticated surfaces should feel like enterprise software.

@@ -1,0 +1,333 @@
+# The in-product guide — subscriber scope
+#
+# The pages a customer and their people use: the organization dashboard, the
+# organization list, the account home, plans and transactions. Format
+# reference: docs/guide-configuration.md.
+#
+# This is the file where the "suggested next step" earns its place. A new
+# subscriber's dashboard and a working one look the same; what differs is
+# whether anything has been connected, issued or approved yet. The `next`
+# entries below are an ordered path through that, and the first one whose
+# condition holds is the one shown.
+#
+# The dashboard entry is the worked bilingual example: every text field there
+# is a locale map rather than a plain string, so the shape is visible. An
+# untranslated field falls back to en-CA rather than rendering blank, which is
+# why the rest of this directory can stay in one language.
+
+pages:
+
+  # --- the organization dashboard ------------------------------------------
+  - match: /dashboard/*/orgs/*
+    title:
+      en-CA: Organization dashboard
+      fr-CA: Tableau de bord de l'organisation
+    summary:
+      en-CA: >-
+        One organization, one screen. The rail on the left moves between its
+        blades; nothing here navigates away.
+      fr-CA: >-
+        Une organisation, un seul écran. Le rail de gauche passe d'un volet à
+        l'autre; rien ici ne quitte la page.
+    tour:
+      - selector: '[data-blade-link="platforms"]'
+        title:
+          en-CA: Platforms are the integrations
+          fr-CA: Les plateformes sont les intégrations
+        body:
+          en-CA: >-
+            Each one is a protocol you speak to an upstream directory or a
+            relying party. They are adapters around Aegis, not the identity
+            itself — Aegis stays the policy decision point.
+          fr-CA: >-
+            Chacune est un protocole utilisé avec un annuaire en amont ou une
+            partie utilisatrice. Ce sont des adaptateurs autour d'Aegis, et non
+            l'identité elle-même : Aegis demeure le point de décision.
+      - selector: '[data-blade-link="credentials"]'
+        title:
+          en-CA: Credentials, and who holds them
+          fr-CA: Les attestations et leurs titulaires
+        body:
+          en-CA: >-
+            Issuing one sends an invitation; the holder's wallet registers
+            itself when they accept. That acceptance is what puts a wallet in
+            your register, so an empty register usually means an unaccepted
+            invitation rather than a fault.
+          fr-CA: >-
+            Émettre une attestation envoie une invitation; le portefeuille du
+            titulaire s'enregistre à l'acceptation. C'est cette acceptation qui
+            inscrit un portefeuille au registre : un registre vide signifie
+            donc souvent une invitation en attente, non une panne.
+      - selector: '[data-blade-link="people"]'
+        title:
+          en-CA: One role system, not two
+          fr-CA: Un seul système de rôles
+        body:
+          en-CA: >-
+            A role marked "Administers the organization" is what grants
+            administration — assigning it here is the source of truth, and
+            membership is written from it on every path that can change it.
+          fr-CA: >-
+            Un rôle marqué « Administre l'organisation » est ce qui accorde
+            l'administration : l'attribution faite ici fait autorité, et
+            l'appartenance en découle sur tous les chemins qui la modifient.
+      - selector: '[data-blade-link="connected-apps"]'
+        title:
+          en-CA: Connected apps sign in through you
+          fr-CA: Les applications connectées passent par vous
+        body:
+          en-CA: >-
+            A registration gives an application a client id and the OIDC
+            endpoints to use. Authorization stays here rather than being
+            re-implemented in each application.
+          fr-CA: >-
+            Un enregistrement fournit à une application un identifiant client
+            et les points de terminaison OIDC à utiliser. L'autorisation reste
+            ici plutôt que d'être réimplémentée dans chaque application.
+      - selector: '[data-blade-link="wallet-events"]'
+        title:
+          en-CA: Approve and decline both mean something
+          fr-CA: Approuver et refuser ont tous deux un sens
+        body:
+          en-CA: >-
+            A declined challenge is evidence too, and it is recorded as firmly
+            as an approval. The ledger is the record you can show somebody
+            afterwards.
+          fr-CA: >-
+            Un défi refusé constitue également une preuve, consignée aussi
+            fermement qu'une approbation. Le registre est la trace que vous
+            pouvez présenter par la suite.
+    next:
+      - when:
+          falsy: hasIssuerOrganizations
+        title:
+          en-CA: Set up issuance first
+          fr-CA: Configurez d'abord l'émission
+        body:
+          en-CA: >-
+            Nothing can be issued until this organization has an issuing
+            profile. It is the one step everything else on this page depends
+            on.
+          fr-CA: >-
+            Rien ne peut être émis avant que cette organisation ait un profil
+            d'émission. C'est l'étape dont dépend tout le reste de cette page.
+        label:
+          en-CA: Open credentials
+          fr-CA: Ouvrir les attestations
+        target: '[data-blade-link="credentials"]'
+      - when:
+          lessThan: { path: connectedCount, value: 1 }
+        title:
+          en-CA: No platform is connected yet
+          fr-CA: Aucune plateforme n'est encore connectée
+        body:
+          en-CA: >-
+            Each platform has a short wizard that ends in a test. Connecting
+            one is what lets a sign-in reach this organization from somewhere
+            else.
+          fr-CA: >-
+            Chaque plateforme offre un assistant court qui se termine par un
+            test. En connecter une permet qu'une connexion atteigne cette
+            organisation depuis l'extérieur.
+        label:
+          en-CA: Open platforms
+          fr-CA: Ouvrir les plateformes
+        target: '[data-blade-link="platforms"]'
+      - when:
+          empty: connectedApps
+        title:
+          en-CA: No application is registered yet
+          fr-CA: Aucune application n'est encore enregistrée
+        body:
+          en-CA: >-
+            A registration is what an application uses to send people here to
+            sign in. Create one and the client id and endpoints come with it.
+          fr-CA: >-
+            Un enregistrement est ce qu'une application utilise pour envoyer
+            les gens ici afin de s'authentifier. Créez-en un et l'identifiant
+            client et les points de terminaison suivent.
+        label:
+          en-CA: Open connected apps
+          fr-CA: Ouvrir les applications connectées
+        target: '[data-blade-link="connected-apps"]'
+      - when:
+          falsy: hasWalletChallengeLedger
+        title:
+          en-CA: Nothing has been approved by a wallet yet
+          fr-CA: Rien n'a encore été approuvé par un portefeuille
+        body:
+          en-CA: >-
+            Raising one challenge end to end is the shortest way to see the
+            whole product work: the holder's wallet approves, and the evidence
+            lands in the ledger.
+          fr-CA: >-
+            Lancer un seul défi de bout en bout est le moyen le plus court de
+            voir le produit fonctionner : le portefeuille du titulaire
+            approuve, et la preuve se dépose au registre.
+        label:
+          en-CA: Open wallet events
+          fr-CA: Ouvrir les événements de portefeuille
+        target: '[data-blade-link="wallet-events"]'
+      - when: always
+        title:
+          en-CA: This organization is working
+          fr-CA: Cette organisation fonctionne
+        body:
+          en-CA: >-
+            A platform is connected, an application is registered and wallet
+            approvals are landing. The ledger is where you show somebody that
+            a decision was made and by which device.
+          fr-CA: >-
+            Une plateforme est connectée, une application est enregistrée et
+            les approbations de portefeuille arrivent. Le registre est l'endroit
+            où montrer qu'une décision a été prise, et par quel appareil.
+        label:
+          en-CA: Open wallet events
+          fr-CA: Ouvrir les événements de portefeuille
+        target: '[data-blade-link="wallet-events"]'
+
+  # --- the onboarding wizard ------------------------------------------------
+  - match: /dashboard/*/orgs/*/onboarding
+    title: Getting started
+    summary: >-
+      The shortest route from an empty organization to a wallet-approved
+      sign-in.
+    tour:
+      - selector: .wizard-form
+        title: Each step is reversible
+        body: >-
+          Nothing here commits you to a protocol. Leaving a step incomplete
+          leaves the organization working, just without that integration.
+    next:
+      - when: always
+        title: The dashboard is where this ends up
+        body: >-
+          Every setting this wizard touches is also on the dashboard's own
+          blades, so there is nothing you can only do here.
+        label: Open the dashboard
+        target: 'a.app-nav[href*="/dashboard/"]'
+
+  # --- the platform wizard -------------------------------------------------
+  - match: /dashboard/*/orgs/*/platforms/*/setup
+    title: Platform setup
+    summary: >-
+      One protocol, step by step, ending in a test that proves it rather than
+      a saved form that claims it.
+    tour:
+      - selector: .wizard-form
+        title: The test is the step that matters
+        body: >-
+          A saved configuration proves the fields were filled in. The test
+          proves the other side agrees, which is a different thing and the one
+          worth waiting for.
+    next:
+      - when: always
+        title: Finish on the test
+        body: >-
+          If it fails, the message names what disagreed. A wrong endpoint found
+          now is a sign-in that never broke.
+
+  # --- the organization list -----------------------------------------------
+  - match: /organizations/*
+    title: Organizations
+    summary: >-
+      The organizations on this subscription, and how many more your plan
+      allows.
+    tour:
+      - selector: .capacity-bar__text
+        title: The limit is your plan's, and it is enforced server-side
+        body: >-
+          At the only two paths that mint anything. Hitting it is a billing
+          limit rather than a permission failure, which is why it answers 402
+          and not 403.
+      - selector: .empty-state-panel
+        title: A name is scoped to your subscription
+        body: >-
+          Two subscribers can both be "Cloudstrucc", and always will be able
+          to. Identity is the handle assigned here and the domain you prove,
+          not the name.
+    next:
+      - when:
+          falsy: hasOrganizations
+        title: Register your first organization
+        body: >-
+          The form is already open below. The handle it assigns is globally
+          unique and never reused, and it is how this organization will be
+          addressed from then on.
+        label: Name your organization
+        target: '[name="organization"]'
+      - when:
+          falsy: canAddWorkspace
+        title: Your plan's organization limit is reached
+        body: >-
+          Existing organizations and credentials keep working — a billing limit
+          never revokes somebody's identity credential, it only stops new
+          issuance. A larger plan raises the ceiling.
+        label: See the plans
+        href: /plans
+      - when: always
+        title: Open one to administer it
+        body: >-
+          Its settings are addressed by handle at /orgs/<handle>/settings, which
+          stays the same address whichever subscription pays for it.
+
+  # --- account home --------------------------------------------------------
+  - match: /account
+    title: Your account
+    summary: >-
+      The organizations you own, the ones you were invited to, and what your
+      plan currently entitles.
+    tour:
+      - selector: .capacity
+        title: The plan in effect, not the plan on the record
+        body: >-
+          An expired trial, or a paid plan whose billing has stopped, falls
+          back to Trial limits — never to nothing. Everything already issued
+          keeps working.
+      - selector: .capability-grid
+        title: Owning and being invited are different
+        body: >-
+          A subscription you pay for lists its organizations; an organization
+          that invited you lists you as a member. Both reach the same
+          per-organization settings if your role administers it.
+    next:
+      - when:
+          falsy: hasOrganizations
+        title: Register an organization to start
+        body: >-
+          A subscription without one has nothing to issue from. Registering it
+          assigns the handle everything else is addressed by.
+        label: Open organizations
+        target: '[href^="/organizations/"]'
+      - when: always
+        title: Your language preference lives here
+        body: >-
+          It decides which language messages to you are written in — sign-in
+          codes, reset links, recovery notices. It is stored on the account, so
+          it survives having no browser present when something is sent.
+
+  # --- plans ---------------------------------------------------------------
+  - match: /plans
+    title: Plans
+    summary: >-
+      Pick the plan before the account, so that nobody fills in a registration
+      form for something they cannot have.
+    tour:
+      - selector: .plan-choices
+        title: Prices and limits come from one file
+        body: >-
+          A single catalogue of tiers, limits and amounts, so changing pricing
+          is one edit with no dashboard state to drift out of step.
+      - selector: .plan-choice__limits
+        title: Metered plans have no credential ceiling
+        body: >-
+          By design: the customer pays for what they issue rather than being
+          cut off mid-month. A ceiling you can hit is a plan that stops
+          working; a meter is one that bills.
+    next:
+      - when: always
+        title: A form asks for a plan; it never grants one
+        body: >-
+          Whatever is chosen is validated against the catalogue and kept in the
+          session, and the session's plan is what creates the subscription. A
+          paid plan still has to be paid for or comped.

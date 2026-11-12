@@ -1,0 +1,45 @@
+{
+  "$comment": [
+    "A worked example in JSON. The loader reads every .yml, .yaml and .json",
+    "file in this directory into one list, so the two formats are",
+    "interchangeable and an operator can keep a hand-written YAML file beside",
+    "one their own tooling generates. JSON has no comments, which is why the",
+    "other files here are YAML; unknown keys like this one are ignored.",
+    "Format reference: docs/guide-configuration.md."
+  ],
+  "pages": [
+    {
+      "match": "/support",
+      "title": "Support",
+      "summary": "How to get help, and which wallet build belongs to the site you are on.",
+      "tour": [
+        {
+          "selector": ".assurance-grid",
+          "title": "The build matters",
+          "body": "Each environment's wallet registers its own URL scheme, so a link from one environment opens the build for that environment and no other. The downloads offered here are the ones that match this site."
+        },
+        {
+          "selector": ".callout--warning",
+          "title": "Passkeys are same-device only",
+          "body": "Signing in on a desktop by scanning a QR is the hybrid transport, implemented inside iOS and Play services with no third-party API on either. That is a platform limit, not a gap here, and it is stated before somebody relies on it."
+        }
+      ],
+      "next": [
+        {
+          "when": { "falsy": "hasSupportEmail" },
+          "title": "No support address is configured",
+          "body": "This deployment has not set one, so the page says so rather than printing a mailbox nobody reads. It is deliberately not guessed from the domain.",
+          "label": "Read the operator guide",
+          "href": "/developer/docs/workspace-dashboard/vanguard-aegis-id-operator-guide"
+        },
+        {
+          "when": "always",
+          "title": "Keep your recovery codes somewhere else",
+          "body": "A written-down code is possession only, which is why recovery pairs it with a message to your registered address. Storing them on the device they recover defeats both halves.",
+          "label": "Read about wallet recovery",
+          "href": "/developer/docs/wallet-and-passkeys/wallet-identity-and-recovery"
+        }
+      ]
+    }
+  ]
+}

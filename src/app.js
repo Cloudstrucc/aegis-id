@@ -33,6 +33,7 @@ const { attachAuthLocals } = require('./middleware/auth');
 const { attachLocalTestMode } = require('./middleware/local-test-mode');
 const { attachSiteContext } = require('./middleware/site-context');
 const { attachAppShell } = require('./middleware/app-shell');
+const { attachGuide } = require('./services/guide-service');
 const { organizationHostRouting } = require('./middleware/organization-host');
 const { configurePassport } = require('./services/passport-service');
 const { iconSvg } = require('./lib/app-icons');
@@ -489,6 +490,11 @@ function createApp() {
   // After the auth locals, because the shell is built from them — and after
   // nothing else, because it only wraps res.render.
   app.use(attachAppShell);
+  // The in-product guide, which wraps res.render for the same reason the shell
+  // does: half of it is "what should I do next", and that is only answerable
+  // from the page's own data. Mounted after the shell so it reads the locale
+  // and the signed-in user, and so its own key survives the shell's spread.
+  app.use(attachGuide);
 
   app.get(
     '/docs/tutorial/get-started-guide.html',

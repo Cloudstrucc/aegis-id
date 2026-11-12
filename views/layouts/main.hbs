@@ -57,6 +57,12 @@
     {{> site-footer}}
     {{> flash}}
     {{> cookie-notice}}
+    {{!--
+      The in-product guide. Renders nothing unless guide-service found an
+      entry for this path, so it is absent on the documentation, on anonymous
+      pages, and on any page nobody has configured.
+    --}}
+    {{> guide}}
     {{#each pageScripts}}
       <script src="{{src}}" defer></script>
     {{/each}}
@@ -68,5 +74,8 @@
     --}}
     <script src="/scripts/data-table.js?v={{assetVersion}}" defer></script>
     <script src="/scripts/main.js?v={{assetVersion}}" defer></script>
+    {{#if guide}}
+      <script src="/scripts/guide.js?v={{assetVersion}}" defer></script>
+    {{/if}}
   </body>
 </html>
