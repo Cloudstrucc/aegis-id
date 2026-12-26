@@ -131,6 +131,10 @@ const ENV_KEYS = [
   'CONNECTED_APP_UPSTREAM_ENTRA_CLIENT_SECRET',
   'CONNECTED_APP_UPSTREAM_ENTRA_REDIRECT_URI',
   'CONNECTED_APP_UPSTREAM_ENTRA_SCOPES',
+  'CONNECTED_APP_UPSTREAM_ENTRA_ISSUER',
+  'CONNECTED_APP_UPSTREAM_ENTRA_AUTHORIZATION_ENDPOINT',
+  'CONNECTED_APP_UPSTREAM_ENTRA_TOKEN_ENDPOINT',
+  'CONNECTED_APP_UPSTREAM_ENTRA_JWKS_URI',
   'SESSION_SECRET'
 ];
 
@@ -145,6 +149,22 @@ function configureUpstreamEnv(tempDir) {
   process.env.CONNECTED_APP_UPSTREAM_ENTRA_CLIENT_SECRET = 'entra-client-secret';
   process.env.CONNECTED_APP_UPSTREAM_ENTRA_REDIRECT_URI = 'http://localhost:3000/oauth2/upstream/entra/callback';
   process.env.CONNECTED_APP_UPSTREAM_ENTRA_SCOPES = 'openid profile email';
+
+  // The four endpoint overrides are set, not cleared. APP_ENV=test resolves to
+  // .env.qa, which points all of them at the real tenant, and an explicit issuer
+  // or endpoint wins over the one derived from tenantId — so the provider came
+  // back pointing at the live tenant while every variable set above looked
+  // right. Deleting them is worse than leaving them: dotenv only skips a key
+  // that is already present, so an unset key is repopulated from .env.qa on the
+  // next config load. Pinning them to the derived values is what makes this test
+  // independent of which env files the checkout happens to have.
+  process.env.CONNECTED_APP_UPSTREAM_ENTRA_ISSUER = 'https://login.microsoftonline.com/tenant-id/v2.0';
+  process.env.CONNECTED_APP_UPSTREAM_ENTRA_AUTHORIZATION_ENDPOINT =
+    'https://login.microsoftonline.com/tenant-id/oauth2/v2.0/authorize';
+  process.env.CONNECTED_APP_UPSTREAM_ENTRA_TOKEN_ENDPOINT =
+    'https://login.microsoftonline.com/tenant-id/oauth2/v2.0/token';
+  process.env.CONNECTED_APP_UPSTREAM_ENTRA_JWKS_URI =
+    'https://login.microsoftonline.com/tenant-id/discovery/v2.0/keys';
 }
 
 function seedConnectedApp() {
