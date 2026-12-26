@@ -243,6 +243,11 @@ process. Also deliberate, also not a phase.
 Both are stated on the Passkeys screen, because they are much easier to explain
 before somebody relies on them.
 
+**An organization insisting on this wallet.** Whether a subscriber can require
+the Aegis wallet as the only accepted authenticator is a separate question with a
+separate answer, and the AAGUID route to it is closed. See
+[`authenticator-policy-plan.md`](authenticator-policy-plan.md).
+
 ## Rough shape
 
 | Phase | Work | Needs |
