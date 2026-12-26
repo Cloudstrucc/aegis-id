@@ -12,6 +12,7 @@ const path = require('node:path');
 const MODULES = [
   '../src/config',
   '../src/services/auth-service',
+  '../src/services/identity-evidence',
   '../src/services/notification-settings-service',
   '../src/services/otp-delivery-service',
   '../src/services/audit-service',

@@ -429,7 +429,13 @@ router.get('/auth/reenrol/:token', requireAnonymous, async (req, res, next) => {
     if (resolved) {
       // Held in the session so the WebAuthn calls that follow do not put the
       // token itself in a request body.
-      req.session.reenrolment = { grantId: resolved.grant.id, userId: resolved.user.id };
+      req.session.reenrolment = {
+        grantId: resolved.grant.id,
+        userId: resolved.user.id,
+        // Carried so the binding evidence names the administrator who
+        // authorised it, rather than reading as self-service.
+        grantedBy: resolved.grant.grantedBy || null
+      };
     }
     return res.render('pages/auth-reenrol', {
       title: 'Set up a new passkey',
@@ -462,7 +468,9 @@ router.post('/auth/reenrol/verify', requireAnonymous, authorize('auth.accountRec
       return res.status(403).json({ error: 'This re-enrolment link is no longer valid.' });
     }
 
-    await finishPasskeyRegistration(pending.userId, req.body, getPasskeyRequestInfo(req));
+    await finishPasskeyRegistration(pending.userId, req.body, getPasskeyRequestInfo(req), {
+      boundBy: pending.grantedBy ? `reenrolment-grant:${pending.grantedBy}` : 'reenrolment-grant'
+    });
 
     // Spend the grant only once the credential is actually registered, so a
     // failed ceremony does not burn the person's one chance.

@@ -10,6 +10,7 @@ const {
 const config = require('../config');
 const FileJsonStore = require('./file-json-store');
 const { deliverMessage } = require('./otp-delivery-service');
+const { recordAuthenticatorBound } = require('./identity-evidence');
 const { localeForUser, normalizeLocale, SUPPORTED_LOCALES } = require('./i18n-service');
 
 const store = new FileJsonStore(config.paths.users, []);
@@ -227,7 +228,7 @@ async function startPasskeyRegistration(userId, requestInfo) {
   return options;
 }
 
-async function finishPasskeyRegistration(userId, response, requestInfo) {
+async function finishPasskeyRegistration(userId, response, requestInfo, { boundBy } = {}) {
   const users = await store.read();
   const user = findUser(users, userId);
   const challenge = user.pendingSecondFactor;
@@ -273,6 +274,19 @@ async function finishPasskeyRegistration(userId, response, requestInfo) {
   user.lastSecondFactorAt = new Date().toISOString();
   user.updatedAt = new Date().toISOString();
   await store.write(users);
+
+  // After the write, so the ledger never claims a binding the store does not
+  // hold. The AAGUID is whatever the authenticator volunteered: registration
+  // asks for attestationType 'none', so it is unattested, and both Aegis
+  // wallets correctly report sixteen zero bytes. Evidence of what bound —
+  // never read back as an allow-list of approved models.
+  await recordAuthenticatorBound({
+    subject: user.email,
+    credentialId: credential.id,
+    aaguid: verification.registrationInfo.aaguid || null,
+    type: response.authenticatorAttachment || 'unknown',
+    boundBy: boundBy || 'self-service'
+  });
   return true;
 }
 
@@ -658,6 +672,16 @@ async function finishPasswordlessRegistration(response, requestInfo, pending) {
 
   users.push(user);
   await store.write(users);
+
+  // Same ordering and the same unattested AAGUID as the second-factor path.
+  // Enrolment mints the account, so there is no authority but the holder's.
+  await recordAuthenticatorBound({
+    subject: user.email,
+    credentialId: credential.id,
+    aaguid: verification.registrationInfo.aaguid || null,
+    type: response.authenticatorAttachment || 'unknown',
+    boundBy: 'self-service-enrolment'
+  });
   return publicUser(user);
 }
 

@@ -8,6 +8,7 @@ const {
 
 const config = require('../config');
 const FileJsonStore = require('./file-json-store');
+const { recordAuthenticatorBound } = require('./identity-evidence');
 
 const store = new FileJsonStore(config.paths.walletPasskeys, []);
 
@@ -104,6 +105,18 @@ async function finishWalletPasskeyRegistration(input = {}, requestInfo = {}) {
   record.lastRegisteredAt = now;
   record.updatedAt = now;
   await store.write(records);
+
+  // The wallet's own passkey, bound by the holder on the device. Recorded
+  // after the write, with the AAGUID the authenticator volunteered — this is
+  // the path where it is reliably sixteen zero bytes, since the Aegis wallets
+  // are unattested FIDO2 credential providers by design.
+  await recordAuthenticatorBound({
+    subject: record.subject,
+    credentialId: credential.id,
+    aaguid: verification.registrationInfo.aaguid || null,
+    type: input.response?.authenticatorAttachment || 'unknown',
+    boundBy: 'wallet-self-service'
+  });
 
   return walletPasskeyStatus(record);
 }

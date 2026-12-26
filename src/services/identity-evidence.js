@@ -11,6 +11,14 @@ function recordIdentityProofed({ subject, officer, method, idImageHash, faceImag
 }
 
 // Onboarding: a passkey / YubiKey bound to the proofed identity (public credential only).
+//
+// Written at the three paths that bind a credential: the account second
+// factor, passwordless enrolment, and the wallet's own passkey. `aaguid` is
+// recorded as reported, not checked — every path asks for attestationType
+// 'none', so it is unattested and is evidence of what bound rather than a
+// restriction on what may. `boundBy` names the authority for the ceremony:
+// `self-service`, `self-service-enrolment`, `wallet-self-service`, or
+// `reenrolment-grant:<admin email>` where an administrator authorised it.
 function recordAuthenticatorBound({ subject, credentialId, aaguid, type, boundBy } = {}) {
   return writeAuditEvent('authenticator.bound', { subject, credentialId, aaguid, type, boundBy });
 }
