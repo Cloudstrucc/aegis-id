@@ -27,8 +27,7 @@ const FIELD_HELP_TEXT = {
   credentialType: 'Enter the exact credential type configured in Microsoft Entra Verified ID, for example VanguardEmployeeCredential.',
   didMethod: 'Select the DID method used by the Verified ID organization. did:web is easiest to inspect and align with a linked domain.',
   adminStepUpPolicy: 'Describe where Aegis ID should require a hardware-backed step-up, such as admin promotion, credential revocation, claims export, or payment approval.',
-  attestationPolicy: 'Choose whether Aegis ID should require authenticator attestation to prove the registered security key model, such as YubiKey 5C NFC.',
-  fido2Aaguid: 'Enter one or more allowed authenticator AAGUID values if you want to restrict registration to approved hardware key models.',
+  attestationPolicy: 'Choose the attestation stance for the approved key model, such as YubiKey 5C NFC. This is recorded in the readiness checklist for the organization to apply in its own identity platform. Aegis ID itself registers passkeys without attestation.',
   fido2PolicyName: 'Enter the friendly policy name shown to administrators when configuring hardware-backed authentication.',
   groupsFilter: 'Enter the Okta group naming pattern or expression that should be released as groups or entitlements.',
   issuerUrl: 'Enter the OIDC issuer URL. For Okta this is usually the authorization server URL, such as https://example.okta.com/oauth2/default.',
@@ -190,14 +189,25 @@ function getPlatformDefinitions() {
         {
           id: 'attestation',
           title: 'Attestation & Inventory',
-          description: 'Capture how the organization will restrict, inventory, and recover hardware security keys.',
+          description: 'Record how the organization will inventory and recover hardware security keys, and the attestation stance to apply in its own identity platform.',
           fields: [
             selectField('attestationPolicy', 'Authenticator attestation', [
               ['required', 'Require approved hardware attestation'],
               ['preferred', 'Prefer attestation where available'],
               ['none', 'Do not enforce attestation']
             ]),
-            textareaField('fido2Aaguid', 'Allowed AAGUID values', 'Enter approved YubiKey AAGUID values, one per line'),
+            // Deliberately no AAGUID allow-list field. Every Aegis registration
+            // path asks for attestationType 'none', so no AAGUID comes back to
+            // check a list against; and both Aegis wallets, as FIDO2 credential
+            // providers, correctly report sixteen zero bytes, which cannot
+            // appear in an allow-list of approved models. An adapter is also
+            // organization-scoped, while passwordless enrolment registers a
+            // credential before any account or membership exists, so there is
+            // no organization in scope to read a list from. A box taking
+            // approved AAGUIDs would therefore read as a registration
+            // restriction while restricting nothing. Reinstate it only together
+            // with the enforcement at registration — not before.
+            // See docs/entra-wallet-integration-plan.md, open question 3.
             textField('keyInventoryOwner', 'Key inventory owner', 'Security Operations'),
             textareaField('recoveryPolicy', 'Recovery and replacement policy', 'Require manager approval, identity verification, and immutable Aegis challenge before replacing a lost key.')
           ]

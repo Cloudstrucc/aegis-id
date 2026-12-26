@@ -5,7 +5,8 @@ const {
   buildDashboardView,
   buildMetadataUrl,
   buildWizardView,
-  getPlatformDefinition
+  getPlatformDefinition,
+  getPlatformDefinitions
 } = require('../src/services/platform-service');
 
 test('dashboard view exposes Microsoft, YubiKey, Keycloak, Okta, and generic federation platforms', () => {
@@ -85,4 +86,42 @@ test('all setup wizard fields include tooltip help text', () => {
       }
     }
   }
+});
+
+// The adapter configuration form used to offer "Allowed AAGUID values", which
+// nothing read back: every Aegis registration path asks for attestationType
+// 'none', so no AAGUID is returned to check a list against. An operator could
+// type approved AAGUIDs, save, and reasonably conclude registration was
+// restricted to approved hardware. These two cases keep the form from making
+// that promise again while nothing applies it.
+test('no adapter field offers an AAGUID allow-list, which nothing enforces at registration', () => {
+  const fields = getPlatformDefinitions().flatMap((platform) =>
+    platform.steps.flatMap((step) => step.fields.map((field) => ({ platform: platform.id, field })))
+  );
+
+  const aaguidFields = fields.filter(
+    ({ field }) =>
+      /aaguid/i.test(field.name) ||
+      /aaguid/i.test(field.label) ||
+      /aaguid/i.test(field.helpText || '') ||
+      /aaguid/i.test(field.defaultValue || '')
+  );
+
+  assert.deepEqual(
+    aaguidFields.map(({ platform, field }) => `${platform}.${field.name}`),
+    [],
+    'An AAGUID field is a registration restriction. Add it back only with the enforcement that applies it.'
+  );
+});
+
+test('the YubiKey attestation step still records inventory and recovery policy', () => {
+  const platform = getPlatformDefinition('yubikey-fido2');
+  const step = platform.steps.find((candidate) => candidate.id === 'attestation');
+
+  // Removing the allow-list must not take the documented policy with it: these
+  // three are read back into the readiness checklist and the assurance policy.
+  assert.deepEqual(
+    step.fields.map((field) => field.name),
+    ['attestationPolicy', 'keyInventoryOwner', 'recoveryPolicy']
+  );
 });
