@@ -53,6 +53,21 @@ refuse a checkout that does not match its commit — and, on prod, one whose
 commit is not pushed. `scripts/git-guard.sh`; `--allow-dirty` overrides it
 loudly. Commit before deploying.
 
+**A deploy that reports "the site failed to start" is checked, not believed.**
+App Service gives a new container ten minutes, and the first one after a
+deployment sometimes boots before the package has landed: with no
+`oryx-manifest.toml` it never extracts `node_modules`, runs the *previous*
+package against no dependencies, and dies on `Cannot find module 'express'`.
+The next container finds the manifest and comes up fine — after the CLI has
+already called the deployment failed, which cost a correct qa deploy on 26 Dec.
+So that one error falls through to `wait_for_build_marker`, which polls
+`/build.txt` for the commit being shipped. The marker is the arbiter because a
+stale container cannot fake it, which is why it exists; `state` reads Running
+while a container crash-loops and `/api/health` answers from whichever
+container is up. Every other `az webapp deploy` failure is still fatal, and so
+is this one when the site really does not come up, or when there is no usable
+marker to check it against.
+
 ## Output and workflow
 
 - Be concise. No chatty narration.

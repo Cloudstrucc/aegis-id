@@ -180,6 +180,10 @@ fail() {
   exit 1
 }
 
+warn() {
+  printf 'WARNING: %s\n' "$*" >&2
+}
+
 require_cmd() {
   command -v "$1" >/dev/null 2>&1 || fail "Required command not found: $1"
 }
@@ -203,6 +207,45 @@ wait_for_http_status() {
     now="$(date +%s)"
     if (( now - started_at >= timeout_seconds )); then
       fail "Timed out waiting for $url to return $expected_status. Last status: $status"
+    fi
+
+    printf '.'
+    sleep "$POLL_INTERVAL_SECONDS"
+  done
+}
+
+# Waits for the site to serve a SPECIFIC commit, by polling the build marker
+# the packaging step writes to public/build.txt.
+#
+# `wait_for_webapp_running` cannot answer this and never could: App Service
+# `state` is the state somebody configured, so it reads Running while the
+# container behind it is crash-looping, and `/api/health` answers 200 from
+# whichever container is up — including the previous one. Only the marker
+# distinguishes "the site is up" from "the site is up on the build I just
+# shipped".
+wait_for_build_marker() {
+  local url="$1"
+  local expected_sha="$2"
+  local timeout_seconds="${3:-$DEPLOY_TIMEOUT_SECONDS}"
+  local started_at
+  started_at="$(date +%s)"
+
+  while true; do
+    local served
+    # `tr -d` because the file ends in a newline, and a 404 page could answer
+    # with anything at all — only an exact match counts.
+    served="$(curl -k -L -sS --max-time 30 "${url%/}/build.txt" 2>/dev/null | tr -d '[:space:]' || true)"
+    if [[ "$served" == "$expected_sha" ]]; then
+      printf '\n'
+      log "Serving the deployed build: ${served:0:12}"
+      return 0
+    fi
+
+    local now
+    now="$(date +%s)"
+    if (( now - started_at >= timeout_seconds )); then
+      printf '\n'
+      fail "Timed out waiting for ${url%/} to serve ${expected_sha:0:12}. Last marker: ${served:-none}"
     fi
 
     printf '.'
@@ -555,19 +598,65 @@ Move the plan to Basic, which has no CPU quota:
   log "Deploying zip package to Azure App Service"
   previous_deployment_id="$(kudu_latest_deployment_field id)"
   # --async: the call returns once the package is accepted; the build is
-  # watched below. A failure here is still a failure — the package did not
-  # get through — so it is not swallowed.
-  az webapp deploy \
+  # watched below. A failure here is usually a real failure — the package did
+  # not get through — so it is not swallowed, with one documented exception
+  # handled below.
+  deploy_output="$(mktemp -t aegis-deploy-output)"
+  deploy_status=0
+  # `if !` rather than `|| true` so that `set -e` does not abort here, and
+  # because a trailing `|| true` would run a command of its own and reset
+  # PIPESTATUS. pipefail is on, so the pipeline carries az's own status.
+  if ! az webapp deploy \
     --resource-group "$AZURE_RESOURCE_GROUP" \
     --name "$AZURE_WEBAPP_NAME" \
     --src-path "$ZIP_PATH" \
     --type zip \
     --restart true \
     --async true \
-    --output none
+    --output none 2>&1 | tee "$deploy_output"; then
+    deploy_status=1
+  fi
 
-  log "Waiting for the Kudu build and deployment to finish"
-  wait_for_kudu_deployment "$previous_deployment_id" "$DEPLOY_TIMEOUT_SECONDS"
+  if (( deploy_status != 0 )); then
+    # The one failure that is not one. App Service gives a new container ten
+    # minutes to start, and the first container after a deployment sometimes
+    # boots before the package has finished landing: it finds no
+    # oryx-manifest.toml, so it never extracts node_modules, runs the PREVIOUS
+    # package against no dependencies, and dies with `Cannot find module
+    # 'express'`. Azure then starts another one, which finds the manifest and
+    # comes up perfectly — but by then the ten minutes are spent and the CLI
+    # has already called the deployment failed.
+    #
+    # That is what happened to qa on 26 Dec: the CLI reported failure at 913s
+    # and the site had been serving the new build since 913s-ish + a few
+    # minutes, with the right commit in its marker. The chain stopped, and the
+    # deploy it stopped for had worked.
+    #
+    # So this one error is not trusted on its own — it is checked. The build
+    # marker below is the arbiter, and it cannot be fooled by a stale
+    # container, which is the whole reason it exists. Every other failure is
+    # still fatal, and a site that genuinely did not come up still fails here,
+    # just a few minutes later and with a truthful reason.
+    if grep -qiE 'failed to start within|worker proc?cess failed to start' "$deploy_output" \
+       && [[ -n "$build_sha" && "$build_sha" != "unknown" ]]; then
+      rm -f "$deploy_output"
+      warn "App Service reported that the site did not start within its limit."
+      warn "Checking whether it came up afterwards before treating that as a failure."
+      log "Waiting for $APP_PUBLIC_BASE_URL to serve ${build_sha:0:12}"
+      wait_for_build_marker "$APP_PUBLIC_BASE_URL" "$build_sha" "$DEPLOY_TIMEOUT_SECONDS"
+      log "The site started late. Continuing with the usual checks."
+    else
+      rm -f "$deploy_output"
+      # Including a start timeout with no usable build marker: without one
+      # there is nothing to check the site against, and "it answers" is the
+      # claim that was wrong in the first place.
+      fail "az webapp deploy failed. The output above is the whole of it."
+    fi
+  else
+    rm -f "$deploy_output"
+    log "Waiting for the Kudu build and deployment to finish"
+    wait_for_kudu_deployment "$previous_deployment_id" "$DEPLOY_TIMEOUT_SECONDS"
+  fi
 fi
 
 log "Waiting for App Service state to be Running"

@@ -182,12 +182,16 @@ for (const name of Object.keys(SCRIPTS)) {
 
     // Refusing after npm install, after az login, or — worst — after the
     // upload, would be a guard in name only. Matched at the start of a line so
-    // a comment mentioning `npm install` is not mistaken for running it.
+    // a comment mentioning `npm install` is not mistaken for running it — a
+    // comment line starts with `#`, so the optional `if !` below cannot let
+    // one through. That prefix is how a command whose failure is inspected
+    // rather than fatal is written under `set -e`, and it still runs it.
+    const run = (command) => new RegExp(`^[ \\t]*(?:if\\s+!\\s+)?${command}\\b`, 'm');
     const steps = {
-      'npm install': /^[ \t]*npm install\b/m,
-      'az login': /^[ \t]*az login\b/m,
-      'zip -r': /^[ \t]*zip -r\b/m,
-      'az webapp deploy': /^[ \t]*az webapp deploy\b/m
+      'npm install': run('npm install'),
+      'az login': run('az login'),
+      'zip -r': run('zip -r'),
+      'az webapp deploy': run('az webapp deploy')
     };
 
     for (const [label, pattern] of Object.entries(steps)) {
