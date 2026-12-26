@@ -122,6 +122,31 @@ so losing the phone means recovering through each site's own process. Both are
 stated in the wallet interface, because they are much easier to explain before
 somebody relies on them.
 
+## Release notes and tag dates
+
+The in-product release history reads the GitHub Releases API, and
+`release-notes-service.js` sorts and dates every entry by **`created_at`,
+never `published_at`**. `created_at` is the *tag object's tagger date*, which
+for a tag cut at the commit it describes is when the work landed;
+`published_at` is when somebody wrote the notes, which for a backfilled
+history is all one afternoon. `gh release list` shows `published_at`, so it
+disagrees with the product on purpose — do not "fix" the product to match it.
+
+**A backfilled tag must carry the date of its own commit**, or the product
+dates it the day it was typed:
+
+```sh
+GIT_COMMITTER_DATE="$(git log -1 --format=%cI <commit>)" \
+  git tag -a vX.Y.Z -m "vX.Y.Z" <commit>
+```
+
+`v2.2.0` and `v2.2.1` were cut in a batch without this and read three and
+seven days late until 26 Dec. Nothing had to be deleted to repair them:
+`created_at` follows the tag object live, so re-tagging the same commit with
+the right date and force-pushing the tag was enough — no release was deleted
+and no watcher was notified. Deleting and recreating the release would have
+been worse, since that resets `published_at` to today.
+
 ## iOS releases
 
 `scripts/release-ios.sh --env dev|qa|prod|all` archives, exports and uploads;
