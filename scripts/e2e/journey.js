@@ -431,6 +431,34 @@ async function main() {
     return result.json.organizationName;
   });
 
+  await runner.step('Connecting the wallet issued the owner their own credential', async () => {
+    // Nothing hands this to the wallet or to this script: it is a side effect
+    // of the organization accept above, and the only evidence of it is the
+    // organization's own state and the audit trail.
+    const { readOrganizationState } = require('./lib/seed');
+    const orgState = await readOrganizationState({ dataDir, workspace: state.workspace });
+
+    const owner = (orgState.credentials || []).find(
+      (credential) => (credential.holderEmail || '').toLowerCase() === state.adminEmail.toLowerCase()
+    );
+    expect(Boolean(owner), `no credential was issued to ${state.adminEmail}`);
+    expect(
+      owner.walletId === state.walletId,
+      `owner credential bound to ${owner.walletId}, expected ${state.walletId}`
+    );
+    expect(owner.bindingMode === 'wallet-id', `expected wallet-id binding, got ${owner.bindingMode}`);
+
+    // A credential can be revoked, and revoking one withdraws the
+    // administration its roles conferred. An admin role here would make
+    // "revoke" a way to demote the owner of their own organization.
+    const roles = owner.roleIds.map((id) => (orgState.roles || []).find((role) => role.id === id)).filter(Boolean);
+    expect(roles.length > 0, 'the owner credential carries no roles at all');
+    const admin = roles.filter((role) => role.adminRole);
+    expect(admin.length === 0, `owner credential carries admin role(s): ${admin.map((r) => r.name).join(', ')}`);
+
+    return `${owner.holderEmail} — ${roles.map((role) => role.name).join(', ')}, bound by ${owner.bindingMode}`;
+  });
+
   await runner.step('Accept the credential, which grants consent', async () => {
     const before = await api(
       `${AEGIS}/api/wallet/credential-invitations/${state.credentialId}/status?organizationId=${state.organizationId}`
@@ -636,7 +664,12 @@ async function main() {
   await runner.step('The journey left the expected evidence', async () => {
     const raw = await fs.readFile(path.join(dataDir, 'audit-events.json'), 'utf8');
     const types = new Set(JSON.parse(raw).map((event) => event.type));
-    const expected = ['wallet.registered', 'wallet.organization.accepted', 'wallet.credential.accepted'];
+    const expected = [
+      'wallet.registered',
+      'wallet.organization.accepted',
+      'wallet.credential.accepted',
+      'organization.ownerCredential.issued'
+    ];
     const missing = expected.filter((type) => !types.has(type));
     expect(missing.length === 0, `missing evidence: ${missing.join(', ')}`);
     return [...types].sort().join(', ');

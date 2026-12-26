@@ -46,18 +46,25 @@ async function createOrganization({ dataDir, orgName, holderEmail, walletId }) {
   const orgAdmin = load('src/services/org-admin-service');
   const issuerOrgs = load('src/services/issuer-organization-service');
 
+  const subscriptions = load('src/services/subscription-service');
+  const platform = load('src/services/platform-service');
+
   const adminEmail = `admin-${Date.now().toString(36)}@aegis.test`;
-  const subscription = { id: `sub-${Date.now().toString(36)}`, email: adminEmail, organization: orgName };
-  const workspace = {
-    id: `ws-${Date.now().toString(36)}`,
-    subscriptionId: subscription.id,
+
+  // Both records go through the services that mint them in production, so they
+  // land in the stores. They used to be hand-built objects passed straight to
+  // the calls below: faster, and it covered less. Anything that resolves a
+  // subscription or workspace *by id* found nothing and silently did nothing —
+  // which is how the owner's own credential, issued when the wallet connects,
+  // went uncovered while the journey still passed.
+  const subscription = await subscriptions.createSubscription(
+    { email: adminEmail, plan: 'trial', organization: orgName, role: 'Director', consent: 'yes' },
+    { id: `e2e-${Date.now().toString(36)}`, email: adminEmail, displayName: 'End-to-end Administrator' }
+  );
+  const workspace = await platform.registerWorkspaceForSubscription(subscription, {
     organization: orgName,
-    ownerEmail: adminEmail,
-    members: [{ email: adminEmail, role: 'administrator', addedAt: new Date().toISOString() }],
-    platforms: {},
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
-  };
+    role: 'administrator'
+  });
 
   const invitation = await issuerOrgs.createIssuerOrganizationInvitation(subscription, workspace);
 
@@ -74,10 +81,26 @@ async function createOrganization({ dataDir, orgName, holderEmail, walletId }) {
     adminEmail,
     subscriptionId: subscription.id,
     organizationId: workspace.id,
+    // Kept so the journey can read the organization's own state back; the
+    // owner's credential has no endpoint that lists it.
+    workspace,
     invitationId: invitation.id,
     credentialId: credential.id,
     credentialEmail: credential.holderEmail
   };
+}
+
+/**
+ * The organization's credentials and roles, read back through the service.
+ *
+ * For the one credential nothing hands the journey: the owner's own, issued as
+ * a side effect of the wallet connecting. There is no endpoint that lists it —
+ * deliberately, which is exactly why it needs reading here.
+ */
+async function readOrganizationState({ dataDir, workspace }) {
+  pointStoresAt(dataDir);
+  const orgAdmin = load('src/services/org-admin-service');
+  return orgAdmin.getOrCreateState(workspace);
 }
 
 /** Sign in through the mock provider and raise the OIDC wallet challenge. */
@@ -132,4 +155,10 @@ async function postChallenge(baseUrl, body) {
   return JSON.parse(text);
 }
 
-module.exports = { approveExpenseViaApi, createOrganization, raiseOidcChallenge, signDocumentViaApi };
+module.exports = {
+  approveExpenseViaApi,
+  createOrganization,
+  raiseOidcChallenge,
+  readOrganizationState,
+  signDocumentViaApi
+};
