@@ -78,15 +78,47 @@ class WalletRegistrationClient(
 
     // --- Organization and credential acceptance ------------------------------
 
+    /**
+     * What the server issued alongside the organization connection.
+     *
+     * Connecting the founding administrator's wallet also issues them their own
+     * credential in that organization, and [credentialId] names it so this
+     * device can finish accepting it in the same flow. Nothing else would ever
+     * send that invitation — there is no second QR and no endpoint that lists
+     * pending ones — so a credential the wallet ignored here would sit as
+     * "invited" forever.
+     *
+     * [credentialId] is null whenever none was issued (this is not the owner's
+     * wallet, one already exists, or the plan's credential limit is reached);
+     * [credentialOutcome] says which of those it was.
+     */
+    data class OrganizationAcceptance(
+        val organizationId: String?,
+        val organizationName: String?,
+        val credentialId: String?,
+        val credentialOrganizationId: String?,
+        val credentialOutcome: String?,
+        val credentialReason: String?
+    )
+
     suspend fun acceptOrganizationInvitation(
         invitationId: String,
         walletId: String,
         sourceWebAppUrl: String? = null
-    ) {
-        post(
+    ): OrganizationAcceptance {
+        val response = post(
             "/api/wallet/organization-invitations/$invitationId/accept",
             JSONObject().put("walletId", walletId).put("source", "android-wallet"),
             sourceWebAppUrl
+        )
+        val credential = response.optJSONObject("credential")
+        return OrganizationAcceptance(
+            organizationId = response.optString("organizationId").ifBlank { null },
+            organizationName = response.optString("organizationName").ifBlank { null },
+            credentialId = credential?.optString("id")?.ifBlank { null },
+            credentialOrganizationId = credential?.optString("organizationId")?.ifBlank { null },
+            credentialOutcome = response.optString("credentialOutcome").ifBlank { null },
+            credentialReason = response.optString("credentialReason").ifBlank { null }
         )
     }
 

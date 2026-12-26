@@ -330,7 +330,7 @@ extension WalletStore {
         }
 
         do {
-            try await registrationClient.acceptOrganizationInvitation(
+            let acceptance = try await registrationClient.acceptOrganizationInvitation(
                 invitationId: invite.invitationId,
                 walletId: walletId,
                 sourceWebAppURL: invite.sourceWebAppURL
@@ -339,10 +339,65 @@ extension WalletStore {
             // so challenge polling has something to iterate.
             registerProductOrganizationConnection(invite)
 
-            lastImportMessage = "Connected to \(invite.organizationName)."
+            // The founding administrator's own credential, issued by the accept
+            // above. Accepted here because this is the only moment it can be:
+            // there is no second QR for it and no endpoint that lists pending
+            // invitations, so a credential left here would never reach the
+            // device at all. The holder is the same person who just connected
+            // this wallet, in their own organization, so there is no second
+            // party whose consent is missing.
+            let credentialNote = await acceptOwnCredential(
+                acceptance,
+                walletId: walletId,
+                organizationName: invite.organizationName,
+                sourceWebAppURL: invite.sourceWebAppURL
+            )
+
+            lastImportMessage = ["Connected to \(invite.organizationName).", credentialNote]
+                .compactMap { $0 }
+                .joined(separator: " ")
             await refreshOrganizationProfiles()
         } catch {
             lastImportError = error.localizedDescription
+        }
+    }
+
+    /// Accept the credential the organization connect issued, if it issued one.
+    ///
+    /// Returns a sentence for the holder, or nil when there is nothing to say.
+    /// Never throws: the organization is connected either way, and reporting a
+    /// failure here would read as a failed connection.
+    private func acceptOwnCredential(
+        _ acceptance: WalletRegistrationClient.OrganizationAcceptance,
+        walletId: String,
+        organizationName: String,
+        sourceWebAppURL: String?
+    ) async -> String? {
+        guard let credential = acceptance.credential else {
+            // A plan limit is the one outcome worth passing on — it is the
+            // customer's own billing state, not a fault, and the administrator
+            // would otherwise just find no credential and no reason.
+            if acceptance.credentialOutcome == "limit" {
+                return "Your plan's credential limit is reached, so no credential was issued to you."
+            }
+            return nil
+        }
+
+        do {
+            try await registrationClient.acceptCredentialInvitation(
+                credentialId: credential.id,
+                organizationId: credential.organizationId,
+                walletId: walletId,
+                sourceWebAppURL: sourceWebAppURL
+            )
+            recordAcceptedOwnCredential(
+                organizationId: credential.organizationId,
+                credentialId: credential.id,
+                organizationName: organizationName
+            )
+            return "Your own credential is now in this wallet."
+        } catch {
+            return "Your credential is waiting to be accepted."
         }
     }
 }

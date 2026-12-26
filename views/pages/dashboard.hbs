@@ -249,6 +249,17 @@
               </td>
               <td>
                 <span class="status-pill status-pill--consent">{{consentStatusLabel}}</span>
+                {{!--
+                  The administrator's own credential, shown on their profile row
+                  rather than as a second row for the same person. Its absence is
+                  as informative as its presence: an organization whose owner has
+                  not connected a wallet holds nothing for them.
+                --}}
+                {{#if isAdminProfile}}
+                  {{#if ownCredentialLabel}}
+                    <span class="status-pill status-pill--{{ownCredential.status}}" title="Credential {{ownCredential.id}}{{#if ownCredential.walletId}} · wallet {{ownCredential.walletId}}{{/if}}">{{ownCredentialLabel}}</span>
+                  {{/if}}
+                {{/if}}
                 {{#if isLowerAssuranceBinding}}
                   <span class="status-pill status-pill--warn" title="{{bindingModeLabel}} — lower assurance than a Wallet ID binding">Lower assurance</span>
                 {{/if}}
@@ -544,6 +555,24 @@
           <div><dt>Deadline</dt><dd>{{orgAdmin.adminProfile.verificationDeadlineLabel}}</dd></div>
           <div><dt>Last validated</dt><dd>{{orgAdmin.adminProfile.lastValidatedLabel}}</dd></div>
           <div><dt>Next validation</dt><dd>{{orgAdmin.adminProfile.nextValidationDueLabel}}</dd></div>
+          {{!--
+            Two different things, deliberately named as two. Verification above
+            is about the person; the credential below is what their wallet
+            holds, issued when that wallet connected. It carries holder roles
+            and never an administrator role — administration here comes from
+            owning the organization, not from a credential anyone can revoke.
+          --}}
+          <div>
+            <dt>Own credential</dt>
+            <dd>
+              {{#if orgAdmin.adminProfile.hasOwnCredential}}
+                {{orgAdmin.adminProfile.ownCredential.statusLabel}}
+                {{#if orgAdmin.adminProfile.ownCredential.walletId}}· {{orgAdmin.adminProfile.ownCredential.walletId}}{{/if}}
+              {{else}}
+                None yet — issued when this administrator's wallet connects
+              {{/if}}
+            </dd>
+          </div>
         </dl>
         <div class="modal-actions">
           <button class="button button--primary button--blue" type="button" data-modal-target="#admin-identity-verification">Verify ID</button>

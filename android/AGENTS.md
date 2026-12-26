@@ -86,6 +86,19 @@ Identity and the device key live in `EncryptedSharedPreferences`. Recovery
 **rotates** the device key rather than restoring it, which is why nothing
 sensitive needs backing up.
 
+**Accepting an organization invitation can return a credential to accept.**
+`acceptOrganizationInvitation` is no longer fire-and-forget: its response
+carries the founding administrator's own credential, issued by the server when
+that wallet connected, and `acceptOwnCredential` accepts it in the same flow.
+This is the only moment it can be accepted — there is no second QR for it and no
+endpoint that lists pending invitations — so dropping the response body would
+leave that credential unreachable from the device forever. It is also recorded
+in the ledger as an accepted `Credential` transaction, because the wallet lists
+what it holds from its transactions and one with no entry reads as no credential
+at all. `credentialOutcome` of `limit` means the customer's plan is full, which
+is worth passing on; every other null outcome is not. See
+[`docs/content/policy-configuration-and-enforcement/owner-credential.md`](../../docs/content/policy-configuration-and-enforcement/owner-credential.md).
+
 **Any code that matches a URL scheme must not hardcode `aegisid`** — each
 flavour registers its own (`aegisid-dev`, `aegisid-qa`, `aegisid-local`), so a
 literal match silently drops every deep link outside the prod build. This

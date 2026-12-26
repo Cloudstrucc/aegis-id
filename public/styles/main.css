@@ -2290,6 +2290,26 @@ textarea:focus {
   gap: 10px;
 }
 
+/* An explanatory note inside a card, not a warning. Takes the reading colour
+   rather than the base `.note-panel` brand blue, which claims a paragraph is
+   clickable, and sits apart from the prose above it. */
+.note-panel--quiet {
+  gap: 8px;
+  margin: 16px 0 4px;
+  color: var(--ag-text);
+  background: var(--ag-surface-2);
+  border-color: var(--ag-line);
+}
+
+.note-panel--quiet span {
+  color: var(--ag-muted);
+}
+
+.note-panel--quiet .button {
+  justify-self: start;
+  margin-top: 4px;
+}
+
 .note-panel--warning {
   color: var(--ag-warn);
   background: var(--ag-warn-soft);

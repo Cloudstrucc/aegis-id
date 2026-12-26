@@ -40,6 +40,27 @@ Same-device only. Scanning a desktop passkey QR is the hybrid transport, which
 is OS-owned with no third-party API — the interface says so rather than
 appearing broken.
 
+## Wallet identity and organization acceptance
+
+Registration, recovery, contact changes and organization acceptance live in
+`WalletStore+Identity.swift` as extensions on `WalletStore`, talking to the
+product API through `WalletRegistrationClient` — never through ACA-Py, so they
+work on deployments with no Aries lab.
+
+**Accepting an organization invitation can return a credential to accept.**
+`acceptOrganizationInvitation` is no longer fire-and-forget: its response
+carries the founding administrator's own credential, issued by the server when
+that wallet connected, and `acceptOwnCredential` accepts it in the same flow.
+This is the only moment it can be accepted — there is no second QR for it and no
+endpoint that lists pending invitations — so discarding the response body (it
+used to decode `EmptyResponse`) would leave that credential unreachable from the
+device forever. It is also recorded through
+`recordAcceptedOwnCredential` as an accepted `.credential` transaction, because
+the wallet lists what it holds from its transactions and one with no entry reads
+as no credential at all. A `credentialOutcome` of `limit` means the customer's
+plan is full, which is worth passing on; every other null outcome is not. See
+[`docs/content/policy-configuration-and-enforcement/owner-credential.md`](../docs/content/policy-configuration-and-enforcement/owner-credential.md).
+
 ## Rules
 
 - Do not fake security-sensitive flows.

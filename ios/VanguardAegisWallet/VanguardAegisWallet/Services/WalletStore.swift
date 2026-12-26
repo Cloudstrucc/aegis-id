@@ -450,6 +450,40 @@ final class WalletStore: ObservableObject {
         save()
     }
 
+    /// Record the administrator's own credential, accepted during organization
+    /// setup, against that organization's connection.
+    ///
+    /// Without this the credential is accepted on the server and invisible on
+    /// the device — the wallet lists what it holds from its transactions, so a
+    /// credential with none reads as no credential at all. Recorded as
+    /// `.accepted` rather than `.pendingAcceptance` because it has already been
+    /// accepted by the time this is called.
+    func recordAcceptedOwnCredential(organizationId: String, credentialId: String, organizationName: String) {
+        guard let connection = connections.first(where: { $0.invitation.organizationId == organizationId }) else {
+            return
+        }
+        // A rescan re-runs the accept, which is idempotent on the server; this
+        // keeps it idempotent on the device too.
+        guard !transactions.contains(where: { $0.remoteId == credentialId && $0.type == .credential }) else {
+            return
+        }
+
+        insertTransaction(
+            WalletTransaction(
+                connectionId: connection.id,
+                type: .credential,
+                status: .accepted,
+                title: "Your own credential",
+                detail: "\(organizationName) issued this wallet the credential for its administrator when the wallet connected.",
+                remoteId: credentialId,
+                appName: "Aegis ID",
+                action: "accept-credential",
+                resourceType: "credential-invitation",
+                resourceId: credentialId
+            )
+        )
+    }
+
     func dismissChallengeBanner() {
         challengeBanner = nil
     }

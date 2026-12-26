@@ -193,12 +193,27 @@ pages:
       The shortest route from an empty organization to a wallet-approved
       sign-in.
     tour:
-      - selector: .wizard-form
-        title: Each step is reversible
+      - selector: .demo-qr-card
+        title: One wallet finishes setup
         body: >-
-          Nothing here commits you to a protocol. Leaving a step incomplete
-          leaves the organization working, just without that integration.
+          Scan this in the Aegis wallet. The page opens the dashboard by itself
+          as soon as a wallet accepts, so there is nothing to refresh.
+      - selector: '#owner-credential-notice'
+        title: Connecting does three things
+        body: >-
+          It connects the organization, makes that wallet the organization's
+          first root wallet, and issues you your own credential — which uses one
+          of your plan's.
     next:
+      - when:
+          truthy: ownerCredential.atCapacity
+        title: Your own credential will not be issued
+        body: >-
+          This organization is at its credential limit, so connecting a wallet
+          finishes setup without issuing you one. Everything else works; a
+          larger plan would let you hold one too.
+        label: See the plans
+        href: /plans
       - when: always
         title: The dashboard is where this ends up
         body: >-

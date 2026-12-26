@@ -451,6 +451,12 @@ async function getOrgAdminView(workspace, subscription, query = {}, options = {}
   const revokedCount = credentials.filter((credential) => credential.status === 'revoked').length;
   const coAdminCount = credentials.filter((credential) => credential.coAdminStatus === 'approved').length;
   const adminProfile = buildAdminProfile(workspace, subscription, state);
+  // The administrator now holds a real credential of their own, issued when
+  // their wallet connected. People lists *people*, so it stays one row: the
+  // administrator's, carrying what their wallet holds. Without this the owner
+  // appeared twice under the same address — once as the profile and once as the
+  // credential — which reads as two accounts.
+  attachOwnCredential(adminProfile, credentials);
   const peopleTable = buildPeopleTable(credentials, query, viewer.canSeeAdminProfile ? adminProfile : null, state);
   const orgChartNodes = buildOrgChartNodes(state, credentials);
   const orgChartData = buildOrgChartData(state, orgChartNodes, credentials);
@@ -669,35 +675,87 @@ async function markCredentialAccepted(workspace, subscription, credentialId) {
   });
 }
 
-// Issue the founding administrator's own credential when an organization is
-// registered. Without this the person who created the workspace holds no
-// credential at all, which surprised admins during onboarding.
-async function ensureAdminCredential(workspace, subscription, input = {}) {
-  const state = await getOrCreateState(workspace);
+/**
+ * Issue the founding administrator their own credential, bound to the wallet
+ * that has just connected to the organization.
+ *
+ * Why at wallet connect and not at registration. A credential exists to be held
+ * in a wallet, and the first moment a wallet binding is possible at all is when
+ * the owner scans the organization invitation during setup. Issued at
+ * registration it could only ever be `email`-bound — the weakest of the three
+ * binding modes — and it left the owner holding an invitation with no device to
+ * accept it on. Until this existed their row in People was a synthetic profile
+ * assembled from the subscription, which is why an organization whose owner had
+ * finished setup still reported no credentials.
+ *
+ * Why holder roles and never an admin role. A credential can be revoked, and
+ * `syncAdminMembership` withdraws the administration an admin role conferred.
+ * The owner's administration comes from owning the organization, so it must not
+ * also hang off something revocable: an auto-issued admin credential would make
+ * "revoke" a way to demote the owner of their own organization. What they get
+ * is the ordinary holder role for their person type, filtered against
+ * `adminRole` so a renamed or operator-added role cannot smuggle one in. (The
+ * previous version matched role *names* against /admin/i, which picked up both
+ * "Organization admin" and "Co-admin nominee".)
+ *
+ * Never throws. The wallet has already connected by the time this runs, so a
+ * failure here must not read as a failed connection, and a plan limit is a real
+ * answer rather than a fault. The outcome is returned instead, so the caller can
+ * state what happened rather than consuming a credential — or failing to —
+ * silently.
+ *
+ * @returns {Promise<{outcome: string, credential: object|null, reason: string|null}>}
+ *   outcome is one of `issued`, `existing`, `no-email`, `limit` or `error`.
+ */
+async function ensureOwnerCredential(workspace, subscription, input = {}) {
   const email = normalizeEmail(subscription.email);
   if (!email) {
-    return null;
+    return { outcome: 'no-email', credential: null, reason: 'The subscription has no email address.' };
   }
 
+  const state = await getOrCreateState(workspace);
   const existing = state.credentials.find(
     (credential) => normalizeEmail(credential.holderEmail) === email && credential.status !== 'revoked'
   );
   if (existing) {
-    return existing;
+    return { outcome: 'existing', credential: existing, reason: null };
   }
 
-  const adminRoleIds = state.roles
-    .filter((role) => /admin/i.test(role.name || role.id || ''))
-    .map((role) => role.id);
+  const personType = 'employee';
+  // Holder roles only. `defaultRoleIds` already resolves the person type's own
+  // role, and the filter is the guarantee: whatever an operator has renamed or
+  // added, nothing carrying adminRole reaches this credential.
+  const roleIds = defaultRoleIds(state, [], personType).filter(
+    (roleId) => !state.roles.find((role) => role.id === roleId)?.adminRole
+  );
 
-  return issueCredential(workspace, subscription, {
-    holderEmail: email,
-    walletId: input.walletId,
-    displayName: input.displayName || subscription.contactName || email,
-    personType: 'employee',
-    roleIds: adminRoleIds,
-    assuranceLevel: 'high'
-  });
+  try {
+    const credential = await issueCredential(workspace, subscription, {
+      holderEmail: email,
+      walletId: input.walletId,
+      // Deliberately not falling back to the address: `issueCredential` turns
+      // an empty name into "Dana Owner" from `dana.owner@…`, and passing the
+      // address here would defeat that and leave the directory full of emails.
+      displayName: input.displayName || subscription.contactName || '',
+      personType,
+      roleIds,
+      // The wallet proved possession by accepting on the device, but nothing
+      // here verified the person, so this is not a high-assurance binding —
+      // the administrator profile check is what raises that, separately. The
+      // old version asked for 'high' on the strength of an admin role it should
+      // not have been assigning in the first place.
+      assuranceLevel: 'medium'
+    });
+    return { outcome: 'issued', credential, reason: null };
+  } catch (error) {
+    // 402 is the plan limit specifically (plan-service `limitError`), and it is
+    // the one the owner most needs told in their own words.
+    return {
+      outcome: error.status === 402 ? 'limit' : 'error',
+      credential: null,
+      reason: error.message
+    };
+  }
 }
 
 // Lightweight status lookup so the admin invite modal can poll and auto-close
@@ -2611,7 +2669,16 @@ function buildPeopleTable(credentials, query = {}, adminProfile = null, state = 
   const direction = query.peopleDir === 'desc' ? 'desc' : 'asc';
   const pageSize = 8;
 
+  // The administrator's own credential is shown on their profile row rather
+  // than as a second row for the same person. Only when that row is actually in
+  // the table: with no profile row, the credential is the only thing that would
+  // represent them, and hiding it would lose them from People entirely.
+  const ownCredentialId = adminProfile?.ownCredentialId || null;
+
   let credentialRows = credentials.filter((credential) => {
+    if (ownCredentialId && credential.id === ownCredentialId) {
+      return false;
+    }
     const matchesStatus = status === 'all' || credential.status === status;
     const matchesType = personType === 'all' || credential.personType === personType;
     const matchesDivision = division === 'all' || credential.divisionId === division;
@@ -2639,7 +2706,9 @@ function buildPeopleTable(credentials, query = {}, adminProfile = null, state = 
 
   return {
     rows: pagedRows,
-    totalCount: credentials.length + (adminProfile ? 1 : 0),
+    // One entry per person: the profile row stands in for the owner's own
+    // credential, so that credential is not counted a second time.
+    totalCount: credentials.length + (adminProfile ? 1 : 0) - (ownCredentialId ? 1 : 0),
     filteredCount: rows.length,
     empty: rows.length === 0,
     search,
@@ -2688,6 +2757,45 @@ function buildPeopleTable(credentials, query = {}, adminProfile = null, state = 
         : [])
     ]
   };
+}
+
+/**
+ * Hang the administrator's own credential off their People profile.
+ *
+ * The profile row is the person; the credential is what their wallet holds. One
+ * row, with the credential named on it, so "do I hold a credential in my own
+ * organization?" is answerable from the list rather than only from the count.
+ * Mutates in place because the profile object is built fresh per request.
+ */
+function attachOwnCredential(adminProfile, credentials = []) {
+  if (!adminProfile) {
+    return adminProfile;
+  }
+  const email = normalizeEmail(adminProfile.holderEmail);
+  const own = credentials.find(
+    (credential) => normalizeEmail(credential.holderEmail) === email && credential.status !== 'revoked'
+  );
+
+  adminProfile.ownCredentialId = own ? own.id : null;
+  adminProfile.hasOwnCredential = Boolean(own);
+  adminProfile.ownCredential = own
+    ? {
+        id: own.id,
+        status: own.status,
+        statusLabel: own.statusLabel,
+        walletId: own.walletId || null,
+        bindingModeLabel: own.bindingModeLabel || null,
+        detailModalId: own.detailModalId
+      }
+    : null;
+  // What the row says about it. An invited credential is waiting on the wallet,
+  // which is a thing to do and should not read like a finished state.
+  adminProfile.ownCredentialLabel = own
+    ? own.status === 'active'
+      ? 'Holds a credential'
+      : 'Credential awaiting wallet'
+    : null;
+  return adminProfile;
 }
 
 function adminMatchesPeopleFilters(adminProfile, filters) {
@@ -3488,7 +3596,7 @@ module.exports = {
   acceptCredentialInvitation,
   buildCredentialInvitation,
   listCredentialHoldersForOrganization,
-  ensureAdminCredential,
+  ensureOwnerCredential,
   getCredentialInvitationStatus,
   issueCredential,
   markCredentialAccepted,

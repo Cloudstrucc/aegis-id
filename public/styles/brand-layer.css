@@ -1284,6 +1284,16 @@ body.auth-page .page-hero,
   box-shadow: var(--ag-raise);
 }
 
+/* The quiet note is a panel *inside* a card, so it has to read as recessed
+   rather than as another card. The rule above paints every `.note-panel` in
+   the shell `--ag-surface`, which is the card's own colour — the panel would
+   disappear into it. Restated here because `.app-shell .note-panel` outranks
+   the variant class in main.css. */
+.app-shell .note-panel--quiet {
+  background: var(--ag-surface-2);
+  box-shadow: none;
+}
+
 .app-shell .dashboard-summary,
 .app-shell .dashboard-summary--four {
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));

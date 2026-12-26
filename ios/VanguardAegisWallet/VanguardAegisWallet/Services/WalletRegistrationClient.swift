@@ -82,8 +82,37 @@ struct WalletRegistrationClient {
 
     // MARK: - Organization and credential acceptance
 
-    func acceptOrganizationInvitation(invitationId: String, walletId: String, sourceWebAppURL: String? = nil) async throws {
-        let _: EmptyResponse = try await post(
+    /// What the server issued alongside the organization connection.
+    ///
+    /// Connecting the founding administrator's wallet also issues them their own
+    /// credential in that organization, and `credential` names it so this device
+    /// can finish accepting it in the same flow. Nothing else would ever send
+    /// that invitation: there is no second QR and no list endpoint, so a
+    /// credential the wallet ignored here would sit as "invited" forever.
+    ///
+    /// `credential` is null whenever none was issued — this is not the owner's
+    /// wallet, one already exists, or the plan's credential limit is reached —
+    /// and `credentialOutcome` says which of those it was.
+    struct OrganizationAcceptance: Decodable {
+        struct Credential: Decodable {
+            let id: String
+            let organizationId: String
+        }
+
+        let organizationId: String?
+        let organizationName: String?
+        let credential: Credential?
+        let credentialOutcome: String?
+        let credentialReason: String?
+    }
+
+    @discardableResult
+    func acceptOrganizationInvitation(
+        invitationId: String,
+        walletId: String,
+        sourceWebAppURL: String? = nil
+    ) async throws -> OrganizationAcceptance {
+        try await post(
             path: "api/wallet/organization-invitations/\(invitationId)/accept",
             body: ["walletId": walletId, "source": "ios-wallet"],
             baseURL: portalURL(sourceWebAppURL)

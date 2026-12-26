@@ -30,6 +30,10 @@ The dashboard shows each platform Aegis ID can connect to:
 
 Each platform has an interactive wizard that saves setup progress and can run a connection test.
 
+Connecting the first wallet during setup also issues the administrator their own
+credential in the organization, which uses one of the plan's. See
+[The administrator's own credential](/developer/docs/policy-configuration-and-enforcement/owner-credential).
+
 ## Microsoft Entra Verified ID Wizard
 
 The Microsoft wizard is designed for the Vanguard Cloud Services tenant pilot.

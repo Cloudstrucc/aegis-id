@@ -530,7 +530,22 @@ router.post(
         status: record.status,
         organizationId: record.organizationId,
         organizationName: record.organizationName,
-        acceptedAt: record.acceptedAt
+        acceptedAt: record.acceptedAt,
+        // The owner's own credential, issued by the accept above. The wallet is
+        // in the holder's hand at this moment, so it can finish accepting it in
+        // the same flow rather than waiting for a second QR that nothing would
+        // ever send. `credential` is null whenever none was issued — this
+        // wallet is not the owner's, one already exists, or the plan is full —
+        // and `credentialReason` says which, so the device can say so too.
+        credential:
+          record.ownerCredential?.outcome === 'issued' && record.ownerCredential.credentialId
+            ? {
+                id: record.ownerCredential.credentialId,
+                organizationId: record.organizationId
+              }
+            : null,
+        credentialOutcome: record.ownerCredential?.outcome || null,
+        credentialReason: record.ownerCredential?.reason || null
       });
     } catch (error) {
       next(error);

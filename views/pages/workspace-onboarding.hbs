@@ -23,6 +23,44 @@
         </div>
       </div>
       <p>The workspace is registered and this subscriber is the first administrator. The final setup step is to register the first wallet for {{workspace.organization}} so wallet challenges, credentials, and app demos all have a trusted wallet context.</p>
+
+      {{!--
+        Connecting a wallet here does two further things the administrator would
+        otherwise only discover afterwards: it makes that wallet the
+        organization's first root wallet, and it issues them their own
+        credential, which spends one of the plan's. Stated before they connect,
+        because a count that moves on its own reads as a billing surprise.
+      --}}
+      <aside class="note-panel note-panel--quiet" id="owner-credential-notice">
+        <strong>Connecting your wallet also issues you your own credential.</strong>
+        {{#if ownerCredential.atCapacity}}
+          <span>
+            Your {{ownerCredential.planLabel}} plan's credential limit for this organization is
+            reached ({{ownerCredential.credentialsUsed}} of {{ownerCredential.credentialLimit}}),
+            so no credential will be issued to you. Setup still completes, and the wallet still
+            becomes this organization's first root wallet.
+          </span>
+          <a class="button button--ghost" href="/plans">See the plans</a>
+        {{else if ownerCredential.hasLimit}}
+          <span>
+            It is issued to {{subscription.email}} with the ordinary holder roles — never an
+            administrator role, because your administration comes from owning this organization
+            and must not hang off something revocable. It uses one of your
+            {{ownerCredential.credentialLimit}} {{ownerCredential.planLabel}} credentials for this
+            organization; {{ownerCredential.credentialsUsed}} are used today. The wallet also
+            becomes this organization's first root wallet.
+          </span>
+        {{else}}
+          <span>
+            It is issued to {{subscription.email}} with the ordinary holder roles — never an
+            administrator role, because your administration comes from owning this organization
+            and must not hang off something revocable. Your {{ownerCredential.planLabel}} plan
+            meters credentials rather than capping them, so this one is billed, not blocked. The
+            wallet also becomes this organization's first root wallet.
+          </span>
+        {{/if}}
+      </aside>
+
       <div class="onboarding-actions">
         <a class="button button--ghost" href="{{organizationsPath}}">Back to organizations</a>
         {{#if walletSetupComplete}}

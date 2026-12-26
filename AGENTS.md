@@ -476,6 +476,41 @@ action for the same reason, even though the adapters themselves are
 organization-scoped. So is **deleting** a wallet, since one wallet can hold
 credentials from several organizations.
 
+## The administrator's own credential
+
+The person who registers an organization holds no credential in it until their
+wallet connects. **`ensureOwnerCredential` issues it at wallet connect**, inside
+`acceptOrganizationInvitation`, next to the root-wallet adoption that already
+happens there — not at registration, which is where it used to be and where
+there is no wallet to bind to, so it could only ever be email-bound and left the
+owner with an invitation no device could accept.
+
+**Holder roles, never an admin role.** A credential can be revoked and
+`syncAdminMembership` withdraws the administration a role conferred, so an
+auto-issued admin credential would make "revoke" a way to demote the owner of
+their own organization. The roles are filtered against `adminRole`, because the
+previous version matched role *names* against `/admin/i` and so assigned both
+"Organization admin" and "Co-admin nominee".
+
+**It spends one of the plan's credentials, and the page says so first.** Enforced
+at the same single point as every other credential, so Trial's five apply. A
+limit is *returned*, never thrown: the wallet has already connected and been
+written by then, and failing the request would report an error for something
+that succeeded. The outcome (`issued`, `existing`, `limit`, `no-email`, `error`)
+is recorded on the invitation and on the evidence chain, so the onboarding page
+and the wallet can state what happened.
+
+**The accept API returns the credential so the wallet can finish it.** There is
+no second QR for it and no endpoint listing pending invitations, so a credential
+left unaccepted here is unreachable from the device forever. Both wallets accept
+it in the same flow and record it in their own ledger — a credential with no
+ledger entry reads, in the wallet, as no credential.
+
+**The owner stays one row in People.** The profile row carries the credential
+(`adminProfile.ownCredential`) and `buildPeopleTable` drops the duplicate; two
+rows under one address read as two accounts. Operator documentation:
+`docs/content/policy-configuration-and-enforcement/owner-credential.md`.
+
 ## One role system
 
 `workspace.members[].role === 'administrator'` is the only thing

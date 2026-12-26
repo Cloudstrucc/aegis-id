@@ -12,7 +12,6 @@ const {
   registerWorkspaceForSubscription
 } = require('../services/platform-service');
 const {
-  ensureAdminCredential,
   getOrganizationBranding,
   listCredentialMembershipsForEmail
 } = require('../services/org-admin-service');
@@ -106,16 +105,11 @@ router.post('/organizations/:subscriptionId', authorize('workspace.register'), a
       }
     }
 
-    // Issue the founding administrator their own credential (plan Issue C).
-    try {
-      await ensureAdminCredential(workspace, subscription, { walletId: req.body.walletId });
-    } catch (credentialError) {
-      await writeAuditEvent('organization.admin.credential.deferred', {
-        subscriptionId: subscription.id,
-        workspaceId: workspace.id,
-        reason: credentialError.message
-      });
-    }
+    // The founding administrator's own credential is NOT issued here. It is
+    // issued when their wallet connects during setup, in
+    // `acceptOrganizationInvitation` — there is no wallet to bind to at
+    // registration, and an email-bound invitation nobody could accept is worse
+    // than none. See `ensureOwnerCredential`.
 
     await writeAuditEvent('organization.workspace.registered', {
       subscriptionId: subscription.id,

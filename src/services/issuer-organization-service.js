@@ -210,7 +210,95 @@ async function acceptOrganizationInvitation(invitationId, input = {}) {
     }
   }
 
+  // And the owner gets their own credential, bound to the wallet that just
+  // connected — the first moment a wallet binding is possible at all. Recorded
+  // on the invitation rather than in a new store, so there is no new
+  // *_STORE_PATH to forward and nothing for a deployment to wipe.
+  const ownerCredential = await issueOwnerCredentialForInvitation(records[index]);
+  if (ownerCredential) {
+    const current = await store.read();
+    const position = current.findIndex((record) => record.id === records[index].id);
+    if (position !== -1) {
+      current[position] = { ...current[position], ownerCredential };
+      await store.write(current);
+      return current[position];
+    }
+  }
+
   return records[index];
+}
+
+/**
+ * Issue the founding administrator their own credential on wallet connect.
+ *
+ * Returns a small record of what happened, for the invitation to carry, so the
+ * onboarding and dashboard pages can state the outcome. A plan limit is a
+ * legitimate answer and is reported as one; nothing here is ever fatal, because
+ * the wallet has already connected and written by the time this runs — failing
+ * the request would report an error for something that succeeded.
+ *
+ * Required lazily: org-admin-service reaches back into this module's
+ * neighbours, and the top-level require would close the cycle.
+ */
+async function issueOwnerCredentialForInvitation(record) {
+  if (!record?.walletId || !record.organizationId || !record.subscriptionId) {
+    return null;
+  }
+
+  try {
+    const { getWorkspaceForSubscription } = require('./platform-service');
+    const { getSubscription } = require('./subscription-service');
+    const { ensureOwnerCredential } = require('./org-admin-service');
+
+    const subscription = await getSubscription(record.subscriptionId);
+    if (!subscription) {
+      return null;
+    }
+    // Resolved through the subscription, so an invitation naming a workspace
+    // that is not this subscription's gets nothing rather than somebody else's
+    // organization. This is also the only call that returns `role` — it is
+    // derived from the membership at read time, not stored, so the raw record
+    // has no role to check.
+    const workspace = await getWorkspaceForSubscription(subscription, record.organizationId);
+    if (!workspace) {
+      return null;
+    }
+    // Only an organization this subscriber administers. A wallet connecting to
+    // one they merely hold a credential in must not mint anything.
+    if ((workspace.role || '') !== 'administrator') {
+      return null;
+    }
+
+    const result = await ensureOwnerCredential(workspace, subscription, {
+      walletId: record.walletId
+    });
+
+    await writeAuditEvent('organization.ownerCredential.' + result.outcome, {
+      workspaceId: record.organizationId,
+      subscriptionId: record.subscriptionId,
+      walletId: record.walletId,
+      credentialId: result.credential?.id || null,
+      reason: result.reason || null
+    });
+
+    return {
+      outcome: result.outcome,
+      credentialId: result.credential?.id || null,
+      reason: result.reason || null,
+      at: new Date().toISOString()
+    };
+  } catch (error) {
+    try {
+      await writeAuditEvent('organization.ownerCredential.error', {
+        workspaceId: record.organizationId,
+        walletId: record.walletId,
+        reason: error.message
+      });
+    } catch (auditError) {
+      console.error('Owner credential audit failed:', auditError.message);
+    }
+    return { outcome: 'error', credentialId: null, reason: error.message, at: new Date().toISOString() };
+  }
 }
 
 /**

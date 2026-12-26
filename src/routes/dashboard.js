@@ -20,6 +20,7 @@ const {
 } = require('../services/issuer-organization-service');
 const { getConnectedAppsView } = require('../services/connected-app-service');
 const { getWorkspaceWalletOnboardingState } = require('../services/workspace-onboarding-service');
+const { summarizeUsage } = require('../services/subscription-usage-service');
 const { flashFor } = require('../services/flash-service');
 const {
   getOrgAdminView,
@@ -69,6 +70,12 @@ router.get('/dashboard/:subscriptionId/orgs/:workspaceId/onboarding', authorize(
       onboarding = await getWorkspaceWalletOnboardingState(subscription, workspace);
     }
 
+    // Connecting a wallet here also issues this administrator their own
+    // credential, which spends one of the plan's. Said before they connect
+    // rather than discovered afterwards from a count that moved on its own.
+    const usage = await summarizeUsage(subscription);
+    const workspaceUsage = usage.workspaces.find((entry) => entry.id === workspace.id) || null;
+
     return res.render('pages/workspace-onboarding', {
       title: 'Wallet setup',
       description: 'Complete organization setup by connecting the first wallet.',
@@ -92,6 +99,18 @@ router.get('/dashboard/:subscriptionId/orgs/:workspaceId/onboarding', authorize(
       welcome: req.query.welcome === '1',
       onboardingSteps: buildOnboardingSteps(onboarding.latestInvitation),
       walletSetupComplete: onboarding.walletSetupComplete,
+      ownerCredential: {
+        planLabel: usage.plan.label,
+        credentialsUsed: workspaceUsage?.credentialsUsed ?? 0,
+        credentialLimit: workspaceUsage?.credentialLimit ?? null,
+        credentialsRemaining: workspaceUsage?.credentialsRemaining ?? null,
+        // A metered plan has no ceiling to reach, so there is nothing to warn
+        // about — it is billed, not blocked.
+        hasLimit: (workspaceUsage?.credentialLimit ?? null) !== null,
+        atCapacity: Boolean(workspaceUsage?.atCapacity),
+        // Already issued, from an earlier wallet on this organization.
+        outcome: onboarding.latestInvitation?.ownerCredential?.outcome || null
+      },
       // Asks this route again on a timer. It redirects to the dashboard as
       // soon as a wallet has accepted, so the check is the request itself.
       pageScripts: [{ src: '/scripts/workspace-onboarding.js' }]

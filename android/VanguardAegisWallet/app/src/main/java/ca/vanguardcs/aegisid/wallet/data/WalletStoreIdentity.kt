@@ -4,6 +4,9 @@ import ca.vanguardcs.aegisid.wallet.BuildConfig
 import ca.vanguardcs.aegisid.wallet.model.AriesInvitation
 import ca.vanguardcs.aegisid.wallet.model.WalletConnection
 import ca.vanguardcs.aegisid.wallet.model.WalletConnectionState
+import ca.vanguardcs.aegisid.wallet.model.WalletTransaction
+import ca.vanguardcs.aegisid.wallet.model.WalletTransactionStatus
+import ca.vanguardcs.aegisid.wallet.model.WalletTransactionType
 
 /**
  * Wallet identity, contact changes, and recovery for [WalletStore].
@@ -205,7 +208,7 @@ suspend fun WalletStore.acceptOrganizationInvite(invite: OrganizationInvite) {
     }
 
     try {
-        registrationClientRef.acceptOrganizationInvitation(
+        val acceptance = registrationClientRef.acceptOrganizationInvitation(
             invitationId = invite.invitationId,
             walletId = id,
             sourceWebAppUrl = invite.sourceWebAppUrl
@@ -214,11 +217,98 @@ suspend fun WalletStore.acceptOrganizationInvite(invite: OrganizationInvite) {
         // Record a connection so the organization appears in the wallet and so
         // challenge polling has something to iterate.
         registerProductOrganizationConnection(invite)
-        setImportResult(message = "Connected to ${invite.organizationName}.")
+
+        // The founding administrator's own credential, issued by the accept
+        // above. Accepted here because this is the only moment it can be: there
+        // is no second QR for it and no endpoint that lists pending
+        // invitations, so a credential left here would never reach the device.
+        // The holder is the same person who just connected this wallet, in
+        // their own organization, so no second party's consent is missing.
+        val credentialNote = acceptOwnCredential(acceptance, id, invite)
+
+        setImportResult(
+            message = listOfNotNull("Connected to ${invite.organizationName}.", credentialNote)
+                .joinToString(" ")
+        )
         refreshOrganizationProfiles()
     } catch (error: Exception) {
         setImportResult(error = error.message ?: "The invitation could not be accepted.")
     }
+}
+
+/**
+ * Accept the credential the organization connect issued, if it issued one.
+ *
+ * Returns a sentence for the holder, or null when there is nothing to say.
+ * Never throws: the organization is connected either way, and reporting a
+ * failure here would read as a failed connection.
+ */
+private suspend fun WalletStore.acceptOwnCredential(
+    acceptance: WalletRegistrationClient.OrganizationAcceptance,
+    walletId: String,
+    invite: OrganizationInvite
+): String? {
+    val credentialId = acceptance.credentialId
+    val organizationId = acceptance.credentialOrganizationId ?: invite.organizationId
+    if (credentialId == null) {
+        // A plan limit is the one outcome worth passing on — it is the
+        // customer's own billing state, not a fault, and the administrator
+        // would otherwise find no credential and no reason for it.
+        return if (acceptance.credentialOutcome == "limit") {
+            "Your plan's credential limit is reached, so no credential was issued to you."
+        } else {
+            null
+        }
+    }
+
+    return try {
+        registrationClientRef.acceptCredentialInvitation(
+            credentialId = credentialId,
+            organizationId = organizationId,
+            walletId = walletId,
+            sourceWebAppUrl = invite.sourceWebAppUrl
+        )
+        recordAcceptedOwnCredential(organizationId, credentialId, invite.organizationName)
+        "Your own credential is now in this wallet."
+    } catch (error: Exception) {
+        "Your credential is waiting to be accepted."
+    }
+}
+
+/**
+ * Record the administrator's own credential against its organization's
+ * connection.
+ *
+ * Without this the credential is accepted on the server and invisible on the
+ * device — the wallet lists what it holds from its ledger, so a credential with
+ * no entry reads as no credential at all. Recorded as accepted, because it has
+ * been by the time this runs, and skipped when already present so a rescan is
+ * idempotent on the device as well as on the server.
+ */
+private fun WalletStore.recordAcceptedOwnCredential(
+    organizationId: String,
+    credentialId: String,
+    organizationName: String
+) {
+    val connection = connections.firstOrNull { it.invitation.organizationId == organizationId } ?: return
+    if (transactions.any { it.remoteId == credentialId && it.type == WalletTransactionType.Credential }) {
+        return
+    }
+
+    insertTransaction(
+        WalletTransaction(
+            connectionId = connection.id,
+            type = WalletTransactionType.Credential,
+            status = WalletTransactionStatus.Accepted,
+            title = "Your own credential",
+            detail = "$organizationName issued this wallet the credential for its administrator when the wallet connected.",
+            remoteId = credentialId,
+            appName = "Aegis ID",
+            action = "accept-credential",
+            resourceType = "credential-invitation",
+            resourceId = credentialId
+        )
+    )
 }
 
 /**
